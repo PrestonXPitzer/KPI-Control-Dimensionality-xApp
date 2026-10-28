@@ -1,0 +1,23 @@
+__pycache__/
+*.egg-info/
+.venv/
+venv
+
+# Local runtime state and generated experiment output.
+.ranlab/
+artifacts/*
+!artifacts/README.md
+dataset.csv
+cum_curve.png
+
+# Python/test caches and local environments.
+.pytest_cache/
+**/__pycache__/
+*.py[cod]
+**/.Rhistory
+
+# Downloaded duplicate archive and research data not needed by the RAN runtime.
+Hybrid-Prediction-main.zip
+Hybrid-Prediction-main/**
+!Hybrid-Prediction-main/results/
+!Hybrid-Prediction-main/results/cer95_nontrivial_6ue.json

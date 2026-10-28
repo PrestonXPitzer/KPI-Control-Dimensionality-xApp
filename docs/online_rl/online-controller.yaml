@@ -1,0 +1,10 @@
+# Client settings for a compatible long-running xApp bridge. The current
+# schedule-driven xApp image does not yet expose this listener.
+ranlab:
+  bridge:
+    host: 127.0.0.1
+    port: 8787
+    timeout_s: 10
+    expected_ues: 6
+    ue_slots: 10
+    feature_set: full

@@ -1,0 +1,136 @@
+import json
+import io
+import unittest
+
+from ranlab.environment import (BridgeConfig, EnvironmentError, RanEnvironment,
+                                validate_action)
+
+
+ACTION = {"dl_max_mcs": 12, "ul_max_mcs": 13,
+          "dl_harq_round_max": 3, "ul_harq_round_max": 2,
+          "min_grant_prb": 5}
+
+
+def observation(sequence=1):
+    return {"schema_version": 1, "episode_id": "ep-1", "trial_id": "trial-1",
+            "sequence_id": sequence, "timestamp_ns": 120 + sequence,
+            "interval_start_ns": 50 + sequence, "interval_end_ns": 90 + sequence,
+            "cell": {"scheduler": {"active_ues": 1}},
+            "ues": [{"ue": {"logical_id": "ue-a", "rnti": "1234"}}],
+            "channel_state": {}, "traffic_state": {}, "validity": {}}
+
+
+def response_for(request):
+        kind = request["type"]
+        if kind == "capabilities":
+            bounds = {"dl_max_mcs": (0, 28), "ul_max_mcs": (0, 28),
+                      "dl_harq_round_max": (1, 4), "ul_harq_round_max": (1, 4),
+                      "min_grant_prb": (1, 106)}
+            actions = {key: {"supported": True, "min": low, "max": high,
+                             "scope": "cell", "dynamic": True}
+                       for key, (low, high) in bounds.items()}
+            payload = {"capabilities": {"control_transport": "e2", "actions": actions}}
+        elif kind == "reset":
+            payload = {"observation": observation(1), "info": {"episode_status": "running"}}
+        elif kind == "observe":
+            payload = {"observation": observation(request["after_sequence_id"] + 1)}
+        elif kind == "step":
+            payload = {"observation": observation(request["after_sequence_id"] + 1),
+                       "info": {"requested_action": request["action"],
+                                "applied_action": request["action"], "action_status": "applied",
+                                "e2_acknowledged": True, "scheduler_application_confirmed": True,
+                                "request_id": request["request_id"],
+                                "decision_timestamp_ns": 30, "effective_timestamp_ns": 40,
+                                "observation_start_ns": 52, "observation_end_ns": 92,
+                                "observation_age_ms": 0, "missing_metrics": [],
+                                "disconnected_ues": [], "episode_status": "running",
+                                "timing_confidence": "unknown"}}
+        else:
+            payload = {}
+        return {"ok": True, "request_id": request["request_id"], **payload}
+
+
+class FakeStream:
+    def __init__(self):
+        self.written = b""
+
+    def write(self, value):
+        self.written += value
+
+    def flush(self):
+        pass
+
+    def readline(self):
+        request = json.loads(self.written)
+        return (json.dumps(response_for(request)) + "\n").encode()
+
+
+class FakeSocket:
+    def __init__(self):
+        self.stream = FakeStream()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def settimeout(self, _):
+        pass
+
+    def makefile(self, *_):
+        return self.stream
+
+
+class EnvironmentTests(unittest.TestCase):
+    def make_env(self):
+        return RanEnvironment(BridgeConfig(), socket_factory=lambda *_: FakeSocket())
+
+    def test_reset_observe_step_and_capabilities(self):
+        with self.make_env() as env:
+            obs, _ = env.reset(seed=42)
+            self.assertEqual(obs["episode_id"], "ep-1")
+            self.assertEqual(env.capabilities()["control_transport"], "e2")
+            next_obs, info = env.step(ACTION, duration_ms=500)
+            self.assertEqual(next_obs["sequence_id"], 2)
+            self.assertEqual(info["applied_action"], ACTION)
+            self.assertEqual(env.observe()["sequence_id"], 3)
+
+    def test_action_must_be_advertised_dynamic_and_in_scope(self):
+        env = self.make_env()
+        try:
+            env.reset()
+            bounds = {"dl_max_mcs": (0, 28), "ul_max_mcs": (0, 28),
+                      "dl_harq_round_max": (1, 4), "ul_harq_round_max": (1, 4),
+                      "min_grant_prb": (1, 106)}
+            env._capabilities = {"actions": {key: {"supported": True, "min": low, "max": high,
+                "scope": "ue", "dynamic": True} for key, (low, high) in bounds.items()}}
+            with self.assertRaises(EnvironmentError):
+                env.step(ACTION)
+        finally:
+            env.close()
+
+    def test_action_validation_rejects_incomplete_unsafe_and_nonfinite(self):
+        with self.assertRaises(ValueError):
+            validate_action({**ACTION, "unsupported": 1})
+        with self.assertRaises(ValueError):
+            validate_action({**ACTION, "dl_max_mcs": 29})
+        with self.assertRaises(ValueError):
+            validate_action({**ACTION, "dl_max_mcs": float("nan")})
+        with self.assertRaises(ValueError):
+            validate_action({**ACTION, "min_grant_prb": 7})
+
+    def test_observation_requires_explicit_identity_and_fresh_sequence(self):
+        env = self.make_env()
+        try:
+            env.reset()
+            bad = observation(1)
+            with self.assertRaises(EnvironmentError):
+                from ranlab.environment import _validate_observation
+                _validate_observation({**bad, "ues": [{"ue": {"logical_id": ""}}]})
+        finally:
+            env.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

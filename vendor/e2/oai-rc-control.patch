@@ -1,0 +1,275 @@
+diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_rc.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_rc.c
+index 16de61e1c..f305cae48 100644
+--- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_rc.c
++++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_rc.c
+@@ -15,11 +15,17 @@
+ #include "openair2/RRC/NR/rrc_gNB_du.h"
+ #include "openair2/RRC/NR/rrc_gNB_mobility.h"
+ #include "openair2/RRC/NR/nr_rrc_proto.h"
++#include "openair2/LAYER2/NR_MAC_gNB/mac_proto.h"
+ 
+ #include <stdio.h>
++#include <limits.h>
+ #include <unistd.h>
++#include <time.h>
+ #include "common/ran_context.h"
+ 
++extern int ranlab_mac_control_submit(unsigned, unsigned, unsigned, unsigned, unsigned,
++                                     unsigned *, uint64_t *) __attribute__((weak));
++
+ static pthread_once_t once_rc_mutex = PTHREAD_ONCE_INIT;
+ static rc_subs_data_t rc_subs_data = {0};
+ static pthread_mutex_t rc_mutex = PTHREAD_MUTEX_INITIALIZER;
+@@ -553,16 +559,59 @@ static void fill_rc_conn_mode_mobility_ctrl(seq_ctrl_style_t* ctrl_style)
+   ctrl_style->ran_param_ctrl_out = NULL;
+ }
+ 
++/* Private Ranlab extension: E2SM-RC Style 2 / Action 65000 controls one
++ * atomic, cell-wide MAC snapshot. IDs 65001-65007 are locally namespaced. */
++static void fill_rc_ranlab_mac_ctrl(seq_ctrl_style_t* style)
++{
++  style->style_type = 2;
++  style->name = cp_str_to_ba("Radio resource allocation control");
++  style->hdr = FORMAT_2_E2SM_RC_CTRL_HDR;
++  style->msg = FORMAT_2_E2SM_RC_CTRL_MSG;
++  style->call_proc_id_type = NULL;
++  style->out_frmt = FORMAT_1_E2SM_RC_CTRL_OUT;
++  style->sz_seq_ctrl_act = 1;
++  style->seq_ctrl_act = calloc(1, sizeof(*style->seq_ctrl_act));
++  AssertFatal(style->seq_ctrl_act != NULL, "Memory exhausted");
++  seq_ctrl_act_2_t* action = &style->seq_ctrl_act[0];
++  action->id = 65000;
++  action->name = cp_str_to_ba("Ranlab atomic MAC control");
++  action->sz_seq_assoc_ran_param = 5;
++  action->assoc_ran_param = calloc(5, sizeof(*action->assoc_ran_param));
++  AssertFatal(action->assoc_ran_param != NULL, "Memory exhausted");
++  const uint32_t input_ids[5] = {65001, 65002, 65003, 65004, 65005};
++  const char* input_names[5] = {"DL MCS cap", "UL MCS cap", "DL HARQ limit",
++                                "UL HARQ limit", "Minimum PRB grant"};
++  for (size_t i = 0; i < 5; i++) {
++    action->assoc_ran_param[i].id = input_ids[i];
++    action->assoc_ran_param[i].name = cp_str_to_ba(input_names[i]);
++    action->assoc_ran_param[i].def = NULL;
++  }
++  style->sz_ran_param_ctrl_out = 7;
++  style->ran_param_ctrl_out = calloc(7, sizeof(*style->ran_param_ctrl_out));
++  AssertFatal(style->ran_param_ctrl_out != NULL, "Memory exhausted");
++  const uint32_t ids[7] = {65001, 65002, 65003, 65004, 65005, 65006, 65007};
++  const char* names[7] = {"Effective DL MCS cap", "Effective UL MCS cap",
++                          "Effective DL HARQ limit", "Effective UL HARQ limit",
++                          "Effective minimum PRB grant", "Apply status",
++                          "Applied Unix time in microseconds"};
++  for (size_t i = 0; i < 7; i++) {
++    style->ran_param_ctrl_out[i].id = ids[i];
++    style->ran_param_ctrl_out[i].name = cp_str_to_ba(names[i]);
++    style->ran_param_ctrl_out[i].def = NULL;
++  }
++}
++
+ static void fill_rc_control(ran_func_def_ctrl_t* ctrl)
+ {
+   // Sequence of CONTROL styles
+   // [1 - 63]
+-  ctrl->sz_seq_ctrl_style = 2;
++  ctrl->sz_seq_ctrl_style = 3;
+   ctrl->seq_ctrl_style = calloc(ctrl->sz_seq_ctrl_style, sizeof(seq_ctrl_style_t));
+   assert(ctrl->seq_ctrl_style != NULL && "Memory exhausted");
+ 
+   fill_rc_radio_bearer_ctrl(&ctrl->seq_ctrl_style[0]);
+   fill_rc_conn_mode_mobility_ctrl(&ctrl->seq_ctrl_style[1]);
++  fill_rc_ranlab_mac_ctrl(&ctrl->seq_ctrl_style[2]);
+ }
+ 
+ static ran_function_name_t fill_rc_ran_func_name(void)
+@@ -1369,14 +1418,103 @@ static void write_ctrl_conn_mode_mobility(rc_ctrl_req_data_t const* ctrl)
+ }
+ #endif
+ 
++static e2sm_rc_ctrl_out_t ranlab_rc_mac_outcome(unsigned *values, uint64_t applied_us, int status)
++{
++  e2sm_rc_ctrl_out_t out = {.format = FORMAT_1_E2SM_RC_CTRL_OUT};
++  out.frmt_1.sz_seq_ran_param_2 = 7;
++  out.frmt_1.ran_param = calloc(7, sizeof(*out.frmt_1.ran_param));
++  AssertFatal(out.frmt_1.ran_param != NULL, "Memory exhausted");
++  const uint32_t ids[7] = {65001, 65002, 65003, 65004, 65005, 65006, 65007};
++  for (size_t i = 0; i < 7; i++) {
++    out.frmt_1.ran_param[i].ran_param_id = ids[i];
++    out.frmt_1.ran_param[i].ran_param_value.type = INTEGER_RAN_PARAMETER_VALUE;
++  }
++  for (size_t i = 0; i < 5; i++)
++    out.frmt_1.ran_param[i].ran_param_value.int_ran = values[i];
++  out.frmt_1.ran_param[5].ran_param_value.int_ran = status;
++  out.frmt_1.ran_param[6].ran_param_value.int_ran = (int64_t)applied_us;
++  return out;
++}
++
++static bool ranlab_rc_integer(const seq_ran_param_t *parameters, size_t count, uint32_t id, unsigned *value)
++{
++  size_t found = 0;
++  for (size_t i = 0; i < count; i++) {
++    if (parameters[i].ran_param_id != id)
++      continue;
++    found++;
++    const ran_param_val_type_t *typed = &parameters[i].ran_param_val;
++    if (typed->type != ELEMENT_KEY_FLAG_TRUE_RAN_PARAMETER_VAL_TYPE || typed->flag_true == NULL ||
++        typed->flag_true->type != INTEGER_RAN_PARAMETER_VALUE || typed->flag_true->int_ran < 0 ||
++        typed->flag_true->int_ran > UINT_MAX)
++      return false;
++    *value = (unsigned)typed->flag_true->int_ran;
++  }
++  return found == 1;
++}
++
++static bool ranlab_rc_mac_control(const rc_ctrl_req_data_t *ctrl, e2sm_rc_ctrl_out_t *out)
++{
++  if (ctrl->hdr.format != FORMAT_2_E2SM_RC_CTRL_HDR || ctrl->msg.format != FORMAT_2_E2SM_RC_CTRL_MSG ||
++      ctrl->msg.frmt_2.sz_seq_ctrl_sma != 1 || ctrl->msg.frmt_2.action == NULL)
++    return false;
++  const seq_ctrl_sma_t *style = &ctrl->msg.frmt_2.action[0];
++  if (style->ctrl_style != 2 || style->sz_seq_ctrl_act != 1 || style->seq_ctrl_act == NULL ||
++      style->seq_ctrl_act[0].ctrl_act_id != 65000 || style->seq_ctrl_act[0].ctrl_msg_frmt_1 == NULL)
++    return false;
++  const e2sm_rc_ctrl_msg_frmt_1_t *message = style->seq_ctrl_act[0].ctrl_msg_frmt_1;
++  if (message->sz_ran_param != 5 || message->ran_param == NULL)
++    return false;
++  unsigned requested[5] = {0};
++  const uint32_t ids[5] = {65001, 65002, 65003, 65004, 65005};
++  for (size_t i = 0; i < 5; i++)
++    if (!ranlab_rc_integer(message->ran_param, message->sz_ran_param, ids[i], &requested[i]))
++      return false;
++  if (requested[4] < 1)
++    return false;
++  unsigned grant_remainder = requested[4];
++  for (unsigned factor = 2; factor <= 5; factor++) {
++    if (factor == 4)
++      continue;
++    if (factor == 2 || factor == 3 || factor == 5)
++      while (grant_remainder % factor == 0)
++        grant_remainder /= factor;
++  }
++  if (grant_remainder != 1)
++    return false;
++  unsigned effective[5] = {0};
++  uint64_t applied_us = 0;
++  if (ranlab_mac_control_submit == NULL ||
++      ranlab_mac_control_submit(requested[0], requested[1], requested[2], requested[3],
++                                requested[4], effective, &applied_us) != 0)
++    return false;
++  *out = ranlab_rc_mac_outcome(effective, applied_us, 0);
++  return true;
++}
++
+ sm_ag_if_ans_t write_ctrl_rc_sm(void const* data)
+ {
+   assert(data != NULL);
+ 
+   rc_ctrl_req_data_t const* ctrl = (rc_ctrl_req_data_t const*)data;
+ 
+-  assert(ctrl->hdr.format == FORMAT_1_E2SM_RC_CTRL_HDR && "Indication Header Format received not valid");
+-  assert(ctrl->msg.format == FORMAT_1_E2SM_RC_CTRL_MSG && "Indication Message Format received not valid");
++  if (ctrl->hdr.format == FORMAT_2_E2SM_RC_CTRL_HDR && ctrl->msg.format == FORMAT_2_E2SM_RC_CTRL_MSG) {
++    sm_ag_if_ans_t ans = {.type = CTRL_OUTCOME_SM_AG_IF_ANS_V0};
++    ans.ctrl_out.type = RAN_CTRL_V1_3_AGENT_IF_CTRL_ANS_V0;
++    unsigned values[5] = {0};
++    bool applied = ranlab_rc_mac_control(ctrl, &ans.ctrl_out.rc);
++    if (!applied)
++      ans.ctrl_out.rc = ranlab_rc_mac_outcome(values, 0, 1);
++    printf("[E2 AGENT] Ranlab RC MAC control %s\n", applied ? "applied" : "rejected");
++    return ans;
++  }
++  if (ctrl->hdr.format != FORMAT_1_E2SM_RC_CTRL_HDR || ctrl->msg.format != FORMAT_1_E2SM_RC_CTRL_MSG) {
++    sm_ag_if_ans_t ans = {.type = CTRL_OUTCOME_SM_AG_IF_ANS_V0};
++    ans.ctrl_out.type = RAN_CTRL_V1_3_AGENT_IF_CTRL_ANS_V0;
++    unsigned values[5] = {0};
++    ans.ctrl_out.rc = ranlab_rc_mac_outcome(values, 0, 1);
++    return ans;
++  }
+ 
+   /* A CONTROL comes from the RIC, so everything below the format is input, not
+    * an invariant: report what cannot be honoured and leave the RAN running. */
+diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c
+index 3a52e52aa..ec84efe5c 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c
++++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c
+@@ -24,7 +24,73 @@
+ #include "executables/nr-softmodem.h"
+ 
+ #include <errno.h>
++#include <pthread.h>
+ #include <string.h>
++#include <time.h>
++
++/* Ranlab's E2SM-RC extension queues complete MAC snapshots and applies them
++ * under the scheduler lock. The CONTROL response is sent only after apply. */
++typedef struct {
++  bool pending;
++  bool completed;
++  unsigned dl_mcs, ul_mcs, dl_harq, ul_harq, grant;
++  uint64_t applied_us;
++} ranlab_mac_control_t;
++
++static pthread_mutex_t ranlab_ctrl_mtx = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t ranlab_ctrl_cv = PTHREAD_COND_INITIALIZER;
++static ranlab_mac_control_t ranlab_ctrl;
++
++int ranlab_mac_control_submit(unsigned dl_mcs, unsigned ul_mcs,
++                              unsigned dl_harq, unsigned ul_harq,
++                              unsigned grant, unsigned *effective,
++                              uint64_t *applied_us)
++{
++  if (dl_mcs > 28 || ul_mcs > 28 || dl_harq < 1 || dl_harq > 4 ||
++      ul_harq < 1 || ul_harq > 4 || grant < 1 || grant > MAX_BWP_SIZE)
++    return -1;
++  pthread_mutex_lock(&ranlab_ctrl_mtx);
++  if (ranlab_ctrl.pending) {
++    pthread_mutex_unlock(&ranlab_ctrl_mtx);
++    return -1;
++  }
++  ranlab_ctrl.pending = true;
++  ranlab_ctrl.completed = false;
++  ranlab_ctrl.dl_mcs = dl_mcs;
++  ranlab_ctrl.ul_mcs = ul_mcs;
++  ranlab_ctrl.dl_harq = dl_harq;
++  ranlab_ctrl.ul_harq = ul_harq;
++  ranlab_ctrl.grant = grant;
++  while (!ranlab_ctrl.completed)
++    pthread_cond_wait(&ranlab_ctrl_cv, &ranlab_ctrl_mtx);
++  effective[0] = ranlab_ctrl.dl_mcs;
++  effective[1] = ranlab_ctrl.ul_mcs;
++  effective[2] = ranlab_ctrl.dl_harq;
++  effective[3] = ranlab_ctrl.ul_harq;
++  effective[4] = ranlab_ctrl.grant;
++  *applied_us = ranlab_ctrl.applied_us;
++  ranlab_ctrl.pending = false;
++  pthread_mutex_unlock(&ranlab_ctrl_mtx);
++  return 0;
++}
++
++static void ranlab_mac_control_apply(nr_cell_sched_t *cell)
++{
++  pthread_mutex_lock(&ranlab_ctrl_mtx);
++  if (ranlab_ctrl.pending) {
++    cell->dl_bler.max_mcs = ranlab_ctrl.dl_mcs;
++    cell->ul_bler.max_mcs = ranlab_ctrl.ul_mcs;
++    cell->dl_bler.harq_round_max = ranlab_ctrl.dl_harq;
++    cell->ul_bler.harq_round_max = ranlab_ctrl.ul_harq;
++    cell->min_grant_prb = ranlab_ctrl.grant;
++    struct timespec now;
++    clock_gettime(CLOCK_REALTIME, &now);
++    ranlab_ctrl.applied_us = (uint64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
++    ranlab_ctrl.completed = true;
++    pthread_cond_broadcast(&ranlab_ctrl_cv);
++  }
++  pthread_mutex_unlock(&ranlab_ctrl_mtx);
++}
+ 
+ uint8_t nr_get_rv(int rel_round)
+ {
+@@ -143,6 +209,7 @@ void gNB_dlsch_ulsch_scheduler(module_id_t module_idP, const int cell_id, frame_
+   NR_ServingCellConfigCommon_t *scc = cc->ServingCellConfigCommon;
+ 
+   NR_SCHED_LOCK(&gNB->sched_lock);
++  ranlab_mac_control_apply(cell);
+   int slots_frame = cell->frame_structure.numb_slots_frame;
+   clear_beam_information(&cell->beam_info, frame, slot, slots_frame);
+ 

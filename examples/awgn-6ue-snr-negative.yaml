@@ -1,0 +1,69 @@
+# Deep six-UE post-acquisition limit bracket.
+#
+# This follows the passed 20-to-0 dB brackets. The profile begins only after
+# all UEs acquired at 64 dB and completed warm-up. It intentionally probes
+# below the nominal RFsim boundary; a failed phase is the expected useful
+# outcome once the recoverability limit is crossed.
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+  dl_processes: 16
+  ul_processes: 16
+
+scheduler:
+  policy: pf
+  min_grant_prb: 5
+  ul_inactivity_frames: 10
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  controller: rfsim_telnet
+  profile:
+    - phase: dl_measurement
+      at_seconds: 4
+      snr_db: -10
+    - phase: dl_measurement
+      at_seconds: 10
+      snr_db: -20
+    - phase: dl_measurement
+      at_seconds: 16
+      snr_db: -30
+    - phase: dl_measurement
+      at_seconds: 22
+      snr_db: -40
+    - phase: ul_measurement
+      at_seconds: 4
+      snr_db: -10
+    - phase: ul_measurement
+      at_seconds: 10
+      snr_db: -20
+    - phase: ul_measurement
+      at_seconds: 16
+      snr_db: -30
+    - phase: ul_measurement
+      at_seconds: 22
+      snr_db: -40
+
+scenario:
+  ue_count: 6
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30

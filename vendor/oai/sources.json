@@ -1,0 +1,12 @@
+{
+  "gnb.yaml": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/ci-scripts/conf_files/gnb.sa.band78.106prb.rfsim.yaml",
+  "ue.yaml": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/ci-scripts/conf_files/nrue.uicc.yaml",
+  "upstream-compose.yaml": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/ci-scripts/yaml_files/5g_rfsimulator/docker-compose.yaml",
+  "mini_nonrf_config.yaml": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/ci-scripts/yaml_files/5g_rfsimulator/mini_nonrf_config.yaml",
+  "mysql-healthcheck.sh": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/ci-scripts/yaml_files/5g_rfsimulator/mysql-healthcheck.sh",
+  "oai_db.sql": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/ci-scripts/yaml_files/5g_rfsimulator/oai_db.sql",
+  "mac-main.c": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/openair2/LAYER2/NR_MAC_gNB/main.c",
+  "mac-primitives.c": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_primitives.c",
+  "mac-usage.md": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/doc/MAC/mac-usage.md",
+  "LICENSE": "https://raw.githubusercontent.com/OPENAIRINTERFACE/openairinterface5g/1c2f4d3c2e68181cdef9f426d161163147ad4b77/LICENSE"
+}

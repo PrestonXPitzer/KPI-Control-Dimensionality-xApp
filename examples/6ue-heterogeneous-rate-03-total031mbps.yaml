@@ -1,0 +1,24 @@
+# Six fixed UEs, heterogeneous static DL offered load: 2+3+5+6+7+8 = 31 Mbps.
+# UL is disabled because the host's six-UE UL iperf control sockets are not stable.
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+scenario:
+  ue_count: 6
+traffic:
+  dl:
+    offered_rate_mbps: 0
+    per_ue_offered_rate_mbps: [2, 3, 5, 6, 7, 8]
+    packet_size_bytes: 512
+  ul:
+    enabled: false
+    offered_rate_mbps: 0
+  warmup_seconds: 5
+  measurement_seconds: 30

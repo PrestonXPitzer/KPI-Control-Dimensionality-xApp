@@ -1,0 +1,20 @@
+{
+  "conditions": [
+    {
+      "name": "recorded",
+      "overrides": {}
+    },
+    {
+      "name": "higher-path-loss",
+      "overrides": {
+        "channel": {"path_loss_db": 25.0}
+      }
+    },
+    {
+      "name": "channel-memory",
+      "overrides": {
+        "channel": {"forget_factor": 0.5}
+      }
+    }
+  ]
+}

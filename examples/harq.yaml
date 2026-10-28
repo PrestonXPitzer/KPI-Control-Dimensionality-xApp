@@ -1,0 +1,5 @@
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+  dl_processes: 8
+  ul_processes: 16

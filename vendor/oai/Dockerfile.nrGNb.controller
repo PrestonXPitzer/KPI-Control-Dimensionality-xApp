@@ -1,0 +1,9 @@
+# Local final stage for the pinned gNB image. The two telnet libraries are
+# built from the matching OAI revision with gnb-mac-control.patch applied.
+FROM oaisoftwarealliance/oai-gnb@sha256:ca81ada8561a598a989dd5503f9c06067939fca52aa4ac3fc161b8259d0377dc
+COPY nr-softmodem /opt/oai-gnb/bin/nr-softmodem
+COPY libtelnetsrv.so /usr/local/lib/libtelnetsrv.so
+COPY libtelnetsrv_ranlab.so /usr/local/lib/libtelnetsrv_ranlab.so
+LABEL org.opencontainers.image.revision="1c2f4d3c2e68181cdef9f426d161163147ad4b77" \
+      org.ranlab.gnb_mac_control_patch_sha256="unbuilt"
+RUN ldconfig

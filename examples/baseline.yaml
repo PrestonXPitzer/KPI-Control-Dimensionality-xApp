@@ -1,0 +1,29 @@
+# Defaults are explicit here for a reproducible first experiment.
+mcs:
+  dl_min: 0
+  dl_max: 28
+  ul_min: 0
+  ul_max: 28
+scheduler:
+  policy: pf
+  min_grant_prb: 5
+  ul_inactivity_frames: 10
+radio:
+  scs_khz: 30
+  bandwidth_rb: 106
+  experimental: false
+  tdd:
+    period_ms: 5
+    dl_slots: 7
+    dl_symbols: 6
+    ul_slots: 2
+    ul_symbols: 4
+harq:
+  dl_max_rounds: 4
+  ul_max_rounds: 4
+  dl_processes: 16
+  ul_processes: 16
+traffic:
+  rate_mbps: 5
+  warmup_seconds: 5
+  measurement_seconds: 30

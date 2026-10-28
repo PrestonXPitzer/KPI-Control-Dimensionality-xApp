@@ -1,0 +1,83 @@
+{
+  "source_revision": "1c2f4d3c2e68181cdef9f426d161163147ad4b77",
+  "resolved_at": "2026-09-21T20:49:06.944969+00:00",
+  "validation": "e2e-passed-on-recorded-wsl2-host",
+  "images": {
+    "mysql": {
+      "source_tag": "library/mysql:9.6",
+      "reference": "library/mysql@sha256:da26407911eac4c4fcff99ef11b9ae975540ff3ad9b5677c4d85a347c14b188d",
+      "created": "2026-04-18T00:13:29.162723171Z",
+      "labels": {}
+    },
+    "oai-amf": {
+      "source_tag": "oaisoftwarealliance/oai-amf:v2.2.1",
+      "reference": "oaisoftwarealliance/oai-amf@sha256:4a23bdce430bb4a5c87b498957effbd90807e1d988bafcf3f5e6c129b7ae82ed",
+      "created": "2026-04-13T10:00:09.819962772Z",
+      "labels": {
+        "org.opencontainers.image.authors": "OpenAirInterface <contact@openairinterface.org>",
+        "org.opencontainers.image.description": "OpenAirInterface Access and Mobility Management Function",
+        "org.opencontainers.image.licenses": "Collaborative Standards Software License v1.0",
+        "org.opencontainers.image.revision": "commit:513c0f2d",
+        "org.opencontainers.image.title": "OAI AMF",
+        "org.opencontainers.image.vendor": "OpenAirInterface Software Alliance",
+        "org.opencontainers.image.version": "22.04"
+      }
+    },
+    "oai-smf": {
+      "source_tag": "oaisoftwarealliance/oai-smf:v2.2.1",
+      "reference": "oaisoftwarealliance/oai-smf@sha256:abcba796d2fc0658b5b2a86ed58a5146b778b27ed67f49f1de8288311dc90c73",
+      "created": "2026-04-13T11:07:19.972172613Z",
+      "labels": {
+        "org.opencontainers.image.authors": "OpenAirInterface <contact@openairinterface.org>",
+        "org.opencontainers.image.description": "OpenAirInterface Session Management Function",
+        "org.opencontainers.image.licenses": "Collaborative Standards Software License v1.0",
+        "org.opencontainers.image.revision": "commit:53af4404",
+        "org.opencontainers.image.title": "OAI SMF",
+        "org.opencontainers.image.vendor": "OpenAirInterface Software Alliance",
+        "org.opencontainers.image.version": "22.04"
+      }
+    },
+    "oai-upf": {
+      "source_tag": "oaisoftwarealliance/oai-upf:v2.2.1",
+      "reference": "oaisoftwarealliance/oai-upf@sha256:996e9645056a6874534c158d9d17ab43ede4a227cc7eb440e45c766d1df051bc",
+      "created": "2026-04-14T07:23:49.639014785Z",
+      "labels": {
+        "org.opencontainers.image.authors": "OpenAirInterface <contact@openairinterface.org>",
+        "org.opencontainers.image.description": "OpenAirInterface User Plane Function",
+        "org.opencontainers.image.licenses": "Collaborative Standards Software License v1.0",
+        "org.opencontainers.image.revision": "commit:451c27da",
+        "org.opencontainers.image.title": "OAI UPF",
+        "org.opencontainers.image.vendor": "OpenAirInterface Software Alliance",
+        "org.opencontainers.image.version": "22.04",
+        "support-multi-sgwu-instances": "true",
+        "support-nrf-fdqn": "true"
+      }
+    },
+    "oai-ext-dn": {
+      "source_tag": "oaisoftwarealliance/trf-gen-cn5g:latest",
+      "reference": "oaisoftwarealliance/trf-gen-cn5g@sha256:f1d596c47de4571bf6fb88f738f01b801f58cf0a257c52e8e11e93b62d069f50",
+      "created": "2025-08-21T08:20:03.655614883Z",
+      "labels": {
+        "org.opencontainers.image.ref.name": "ubuntu",
+        "org.opencontainers.image.version": "22.04"
+      }
+    },
+    "oai-gnb": {
+      "source_tag": "oaisoftwarealliance/oai-gnb:develop",
+      "reference": "oaisoftwarealliance/oai-gnb@sha256:ca81ada8561a598a989dd5503f9c06067939fca52aa4ac3fc161b8259d0377dc",
+      "created": "2026-09-20T14:11:36.020081869+02:00",
+      "labels": {
+        "org.opencontainers.image.version": "24.04"
+      }
+    },
+    "oai-nr-ue": {
+      "source_tag": "oaisoftwarealliance/oai-nr-ue:develop",
+      "reference": "oaisoftwarealliance/oai-nr-ue@sha256:57596edc9677c234cc8b48fe02223442c38a3c67061a0b7145d759958d7d8718",
+      "created": "2026-09-20T14:11:42.76730593+02:00",
+      "labels": {
+        "org.opencontainers.image.version": "24.04"
+      }
+    }
+  },
+  "validation_report": "../../validation.json"
+}

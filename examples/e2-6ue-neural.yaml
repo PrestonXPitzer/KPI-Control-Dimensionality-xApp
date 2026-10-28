@@ -1,0 +1,34 @@
+# Neural-controller proof profile. Train the initial checkpoint first with:
+# python3 neural/train_controller.py artifacts/ranlab-20261019-034703-d3aac979/e2-dataset.csv
+e2:
+  enabled: true
+  control:
+    mode: neural
+    settle_seconds: 2
+    measurement_seconds: 12
+    schedule: []
+    neural:
+      model_path: artifacts/neural/controller.pt
+      duration_seconds: 42
+      inference_interval_seconds: 14
+      port: 8765
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+
+scenario:
+  ue_count: 6
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 0.05
+    packet_size_bytes: 1200
+  ul:
+    enabled: true
+    offered_rate_mbps: 0.05
+    packet_size_bytes: 1200

@@ -1,0 +1,9 @@
+# Local final stage for the pinned UE image. Its RFsim and telnet runtime
+# libraries are built from the matching OAI revision with the patch in
+# patches/rfsim-setimpairment.patch.
+FROM oaisoftwarealliance/oai-nr-ue@sha256:57596edc9677c234cc8b48fe02223442c38a3c67061a0b7145d759958d7d8718
+COPY librfsimulator.so /usr/local/lib/librfsimulator.so
+COPY libtelnetsrv.so /usr/local/lib/libtelnetsrv.so
+LABEL org.opencontainers.image.revision="1c2f4d3c2e68181cdef9f426d161163147ad4b77" \
+      org.ranlab.rfsim_setimpairment_patch_sha256="a159d6d045bd06275ca28b88ff7c3b10d10adce6c02c53f619c525f8755143ef"
+RUN ldconfig

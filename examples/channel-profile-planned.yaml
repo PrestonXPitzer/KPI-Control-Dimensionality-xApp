@@ -1,0 +1,20 @@
+# RFsim runtime impairment profile for the locally built custom UE image.
+# Time is measured from the beginning of the named traffic phase. A point stays
+# active until the next point for that phase; omitted fields retain the static
+# channel baseline. Build the matching image with
+# `scripts/build-rfsim-controller-image.sh` before running this example.
+channel:
+  model: awgn
+  snr_db: 64
+  path_loss_db: 20
+  controller: rfsim_telnet
+  profile:
+    - phase: dl_measurement
+      at_seconds: 10
+      path_loss_db: 21
+    - phase: dl_measurement
+      at_seconds: 20
+      snr_db: 64
+    - phase: ul_measurement
+      at_seconds: 10
+      path_loss_db: 21

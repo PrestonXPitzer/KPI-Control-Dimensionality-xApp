@@ -1,0 +1,129 @@
+{
+  "status": "passed",
+  "source_revision": "1c2f4d3c2e68181cdef9f426d161163147ad4b77",
+  "image_references": {
+    "mysql": "library/mysql@sha256:da26407911eac4c4fcff99ef11b9ae975540ff3ad9b5677c4d85a347c14b188d",
+    "oai-amf": "oaisoftwarealliance/oai-amf@sha256:4a23bdce430bb4a5c87b498957effbd90807e1d988bafcf3f5e6c129b7ae82ed",
+    "oai-smf": "oaisoftwarealliance/oai-smf@sha256:abcba796d2fc0658b5b2a86ed58a5146b778b27ed67f49f1de8288311dc90c73",
+    "oai-upf": "oaisoftwarealliance/oai-upf@sha256:996e9645056a6874534c158d9d17ab43ede4a227cc7eb440e45c766d1df051bc",
+    "oai-ext-dn": "oaisoftwarealliance/trf-gen-cn5g@sha256:f1d596c47de4571bf6fb88f738f01b801f58cf0a257c52e8e11e93b62d069f50",
+    "oai-gnb": "oaisoftwarealliance/oai-gnb@sha256:ca81ada8561a598a989dd5503f9c06067939fca52aa4ac3fc161b8259d0377dc",
+    "oai-nr-ue": "oaisoftwarealliance/oai-nr-ue@sha256:57596edc9677c234cc8b48fe02223442c38a3c67061a0b7145d759958d7d8718"
+  },
+  "host": "Ubuntu 26.04.1 on WSL2 x86_64, kernel 6.18.33.2-microsoft-standard-WSL2",
+  "unit_tests_passed": 17,
+  "trials": [
+    {
+      "example": "baseline-initial",
+      "trial_id": "ranlab-20260921-232619-d357c1a2",
+      "status": "passed",
+      "saved_kpi_records": 147,
+      "dl_measurement_records": 47,
+      "ul_measurement_records": 48,
+      "dl_mcs_range": [
+        25,
+        28
+      ],
+      "ul_mcs_range": [
+        14,
+        28
+      ],
+      "dl_receiver_mbps": 4.99991907903423,
+      "ul_receiver_mbps": 4.990627898081423,
+      "dl_lost_percent": 0,
+      "ul_lost_percent": 0,
+      "result_sha256": "02d60506468b6895d3c65c1a75269a76017a80fb8ed5b10af847fcc1cbd7d348",
+      "kpis_sha256": "ceaeee0888d61577bcec468aa7e93aff3dc650aa8f0dbfb40633d2eddf007195"
+    },
+    {
+      "example": "mcs-cap",
+      "trial_id": "ranlab-20260921-232922-85d63724",
+      "status": "passed",
+      "saved_kpi_records": 148,
+      "dl_measurement_records": 47,
+      "ul_measurement_records": 48,
+      "dl_mcs_range": [
+        6,
+        9
+      ],
+      "ul_mcs_range": [
+        10,
+        28
+      ],
+      "dl_receiver_mbps": 5.000072127956793,
+      "ul_receiver_mbps": 4.992422460672487,
+      "dl_lost_percent": 0,
+      "ul_lost_percent": 0,
+      "result_sha256": "587eddb2595ab49a2be7dcb6cfeaca8fbf8c15c06c3d7c8864115e26900b9598",
+      "kpis_sha256": "8762a07a0a942e6728e211c7feeba997901647932e109a2da2c141a29c545450"
+    },
+    {
+      "example": "scheduler",
+      "trial_id": "ranlab-20260921-233209-b5da481d",
+      "status": "passed",
+      "saved_kpi_records": 145,
+      "dl_measurement_records": 46,
+      "ul_measurement_records": 46,
+      "dl_mcs_range": [
+        25,
+        28
+      ],
+      "ul_mcs_range": [
+        14,
+        28
+      ],
+      "dl_receiver_mbps": 4.999936880091038,
+      "ul_receiver_mbps": 4.988177937349982,
+      "dl_lost_percent": 0,
+      "ul_lost_percent": 0,
+      "result_sha256": "61c4ad78c14d15469aa57e157d9461ae265d2be5c8a178d9d0671334e5343e9a",
+      "kpis_sha256": "b4e9d4b41b2798ad7021563a7e5353e4870e47c40cacfb9177bf7a92cde59902"
+    },
+    {
+      "example": "harq",
+      "trial_id": "ranlab-20260921-233456-d7645daf",
+      "status": "passed",
+      "saved_kpi_records": 144,
+      "dl_measurement_records": 44,
+      "ul_measurement_records": 47,
+      "dl_mcs_range": [
+        25,
+        28
+      ],
+      "ul_mcs_range": [
+        11,
+        28
+      ],
+      "dl_receiver_mbps": 5.000154918977041,
+      "ul_receiver_mbps": 4.992261938448673,
+      "dl_lost_percent": 0,
+      "ul_lost_percent": 0,
+      "result_sha256": "2576e81ccd3d19fa828ad90472402f30d48e1f8fa4c25bc5bce95c2e691ca240",
+      "kpis_sha256": "a5189b98305501f0890efec8c2034a385533f8d135e0e990ab621476e58460c1"
+    },
+    {
+      "example": "baseline",
+      "trial_id": "ranlab-20260921-233744-35d0725c",
+      "status": "passed",
+      "saved_kpi_records": 135,
+      "dl_measurement_records": 42,
+      "ul_measurement_records": 40,
+      "dl_mcs_range": [
+        25,
+        28
+      ],
+      "ul_mcs_range": [
+        10,
+        28
+      ],
+      "dl_receiver_mbps": 5.000183873749655,
+      "ul_receiver_mbps": 4.991517553748622,
+      "dl_lost_percent": 0,
+      "ul_lost_percent": 0,
+      "result_sha256": "e5f51908ad04741dcfd4990a70bf871dd4050363faf141276fdc49edcea1ddf1",
+      "kpis_sha256": "0cfbdfea7bd36c57ee9c04a1c60d3a530a441d3c2ba0f84bf4afcf68e1551e7f"
+    }
+  ],
+  "scope": "One n78/106-PRB/30-kHz TDD profile, one UE, direct RFsim I/Q, sequential 5-Mbit/s UDP phases",
+  "counts_note": "Saved counts include idle records from the final diagnostic capture; historical result.json kpi_records counted the first capture. The harness now reports both counts."
+}

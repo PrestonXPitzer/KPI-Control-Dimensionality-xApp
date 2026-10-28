@@ -1,0 +1,28 @@
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+  dl_bler_target_lower: 0.08
+  dl_bler_target_upper: 0.12
+  ul_bler_target_lower: 0.08
+  ul_bler_target_upper: 0.12
+  dl_256qam_enabled: false
+  ul_256qam_enabled: false
+
+channel:
+  model: awgn
+  snr_db: 64
+  path_loss_db: 20
+  noise_power_db: -100
+  seed: 1001
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 5
+  ul:
+    enabled: true
+    offered_rate_mbps: 5
+  warmup_seconds: 5
+  measurement_seconds: 30

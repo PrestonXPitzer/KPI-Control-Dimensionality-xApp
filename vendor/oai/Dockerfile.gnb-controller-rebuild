@@ -1,0 +1,12 @@
+# Rebuild the gNB telnet service and its Ranlab MAC controller from the
+# already-pinned full OAI build image. This avoids recompiling all OAI targets.
+FROM ranlab-oai-build:1c2f4d3c2e68181cdef9f426d161163147ad4b77
+COPY patches/gnb-mac-control.patch patches/gnb-mac-control-scheduler.patch /tmp/
+RUN cd /oai-ran && patch -p1 < /tmp/gnb-mac-control.patch && \
+    patch -p1 < /tmp/gnb-mac-control-scheduler.patch && \
+    cd cmake_targets/ran_build/build && \
+    cmake -GNinja -DENABLE_TELNETSRV=ON -DENABLE_ENBSCOPE=ON -DENABLE_UESCOPE=ON \
+      -DENABLE_NRSCOPE=ON -DOAI_USRP=ON -DOAI_ETHERNET=ON -DOAI_BLADERF=ON \
+      -DOAI_VRTSIM_TAPS_CLIENT=ON -DOAI_ZMQ=ON -DAVX512=OFF -DT_RECORD_DB=ON \
+      -DCMAKE_C_FLAGS=-Werror -DCMAKE_CXX_FLAGS=-Werror ../../.. && \
+    cmake --build . --target nr-softmodem telnetsrv -- -j12

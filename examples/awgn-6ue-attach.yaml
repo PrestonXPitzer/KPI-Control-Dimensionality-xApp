@@ -1,0 +1,41 @@
+# Conservative six-UE RFsim smoke test.  This retains AWGN/channelmod and
+# concurrent UE attachment, while using the known-good RFsim channel values
+# previously demonstrated with ten UEs.  It is intended as a gate before the
+# multi-experiment campaign, not as an impairment sensitivity point.
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+
+channel:
+  model: awgn
+  # Explicit RFsim channel values retained from the passed 10-UE profile.
+  # The noise value is authoritative; the derived nominal SNR is 64 dB.
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+
+scenario:
+  ue_count: 6
+
+traffic:
+  # This is deliberately attachment-only.  The harness requires every UE to
+  # register, establish a PDU session, and expose its tunnel address before it
+  # can pass.  Keeping iperf disabled prevents a six-way UL iperf control
+  # socket issue from obscuring that topology gate.
+  dl:
+    enabled: false
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: false
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30

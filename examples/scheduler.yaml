@@ -1,0 +1,4 @@
+scheduler:
+  policy: pf
+  min_grant_prb: 10
+  ul_inactivity_frames: 5

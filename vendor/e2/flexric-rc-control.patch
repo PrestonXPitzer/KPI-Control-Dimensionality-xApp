@@ -1,0 +1,385 @@
+diff --git a/src/ric/iApp/msg_handler_iapp.c b/src/ric/iApp/msg_handler_iapp.c
+index 6ff4511..b3bb52e 100644
+--- a/src/ric/iApp/msg_handler_iapp.c
++++ b/src/ric/iApp/msg_handler_iapp.c
+@@ -163,6 +163,12 @@ e2ap_msg_t e2ap_handle_e42_ric_control_ack_iapp(e42_iapp_t* iapp, const e2ap_msg_t* msg)
+   ric_control_acknowledge_t* dst = &ans.u_msgs.ric_ctrl_ack;
+   dst->ric_id = x.ric_id;
+ 
++  if (src->control_outcome != NULL) {
++    dst->control_outcome = malloc(sizeof(*dst->control_outcome));
++    assert(dst->control_outcome != NULL && "Memory exhausted");
++    *dst->control_outcome = copy_byte_array(*src->control_outcome);
++  }
++
+ #ifdef E2AP_V1
+   dst->status = src->status;
+ #endif
+diff --git a/examples/xApp/c/monitor/CMakeLists.txt b/examples/xApp/c/monitor/CMakeLists.txt
+index 2105b69..392dad0 100644
+--- a/examples/xApp/c/monitor/CMakeLists.txt
++++ b/examples/xApp/c/monitor/CMakeLists.txt
+@@ -12,6 +12,7 @@ add_executable(xapp_kpm_moni
+  target_link_libraries(xapp_kpm_moni
+                       PUBLIC
+                       e42_xapp
++                      rc_sm_static
+                       -pthread
+                       -lsctp
+                       -ldl
+diff --git a/examples/xApp/c/monitor/xapp_kpm_moni.c b/examples/xApp/c/monitor/xapp_kpm_moni.c
+index 040a0288..fe742bb0 100644
+--- a/examples/xApp/c/monitor/xapp_kpm_moni.c
++++ b/examples/xApp/c/monitor/xapp_kpm_moni.c
+@@ -8,6 +8,8 @@
+ #include "../../../../src/util/alg_ds/alg/murmur_hash_32.h"
+ #include "../../../../src/util/alg_ds/ds/lock_guard/lock_guard.h"
+ #include "../../../../src/util/alg_ds/ds/assoc_container/assoc_generic.h"
++#include "../../../../src/sm/rc_sm/dec/rc_dec_asn.h"
++#include "../../../../src/sm/rc_sm/rc_sm_id.h"
+ #include "../../../../src/util/e.h"
+ 
+ #include <stdlib.h>
+@@ -16,6 +18,9 @@
+ #include <unistd.h>
+ #include <signal.h>
+ #include <pthread.h>
++#include <ctype.h>
++#include <limits.h>
++#include <sys/time.h>
+ 
+ static
+ uint64_t const period_ms = 1000;
+@@ -527,6 +532,217 @@ size_t find_sm_idx(sm_ran_function_t* rf, size_t sz, bool (*f)(sm_ran_function_t
+   return 0;
+ }
+ 
++typedef struct {
++  char id[64];
++  unsigned dl_mcs, ul_mcs, dl_harq, ul_harq, grant, settle, measure;
++} ranlab_epoch_t;
+\ No newline at end of file
++static const uint32_t ranlab_param_ids[7] = {65001, 65002, 65003, 65004, 65005, 65006, 65007};
++
++static void iso_time_us(uint64_t usec, char out[40])
++{
++  time_t seconds = (time_t)(usec / 1000000);
++  struct tm tm;
++  gmtime_r(&seconds, &tm);
++  snprintf(out, 40, "%04d-%02d-%02dT%02d:%02d:%02d.%06luZ",
++           tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour,
++           tm.tm_min, tm.tm_sec, (unsigned long)(usec % 1000000));
++}
++
++static uint64_t now_us(void)
++{
++  struct timeval tv;
++  gettimeofday(&tv, NULL);
++  return (uint64_t)tv.tv_sec * 1000000 + tv.tv_usec;
++}
++
++static bool parse_action_file(const char *path, ranlab_epoch_t **epochs, size_t *count)
++{
++  FILE *fp = fopen(path, "r");
++  if (fp == NULL)
++    return false;
++  size_t cap = 0;
++  char line[512];
++  while (fgets(line, sizeof(line), fp) != NULL) {
++    if (line[0] == '#' || line[0] == '\n' || line[0] == '\r')
++      continue;
++    if (*count == cap) {
++      cap = cap == 0 ? 8 : cap * 2;
++      ranlab_epoch_t *next = realloc(*epochs, cap * sizeof(**epochs));
++      if (next == NULL) { fclose(fp); return false; }
++      *epochs = next;
++    }
++    ranlab_epoch_t *e = &(*epochs)[(*count)];
++    memset(e, 0, sizeof(*e));
++    int fields = sscanf(line, "%63[^,],%u,%u,%u,%u,%u,%u,%u",
++                        e->id, &e->dl_mcs, &e->ul_mcs, &e->dl_harq,
++                        &e->ul_harq, &e->grant, &e->settle, &e->measure);
++    if (fields != 8 || e->dl_mcs > 28 || e->ul_mcs > 28 || e->dl_harq < 1 ||
++        e->dl_harq > 4 || e->ul_harq < 1 || e->ul_harq > 4 || e->grant < 1 ||
++        e->grant > 106 || e->settle < 1 || e->measure < 1) {
++      fclose(fp);
++      return false;
++    }
++    for (const char *p = e->id; *p; p++)
++      if (!isalnum((unsigned char)*p) && *p != '_' && *p != '.' && *p != '+' && *p != '-') {
++        fclose(fp); return false;
++      }
++    (*count)++;
++  }
++  fclose(fp);
++  return *count > 0;
++}
++
++static const seq_ctrl_style_t *find_ranlab_action(const sm_ran_function_t *rf)
++{
++  if (rf->defn.type != RC_RAN_FUNC_DEF_E || rf->defn.rc.ctrl == NULL)
++    return NULL;
++  const ran_func_def_ctrl_t *control = rf->defn.rc.ctrl;
++  for (size_t i = 0; i < control->sz_seq_ctrl_style; i++) {
++    const seq_ctrl_style_t *style = &control->seq_ctrl_style[i];
++    fprintf(stderr, "RANLAB_RC_DISCOVERY style_index=%zu style_type=%u hdr=%u msg=%u actions=%zu\\n",
++            i, (unsigned)style->style_type, (unsigned)style->hdr, (unsigned)style->msg,
++            style->sz_seq_ctrl_act);
++    for (size_t j = 0; j < style->sz_seq_ctrl_act; j++) {
++      const seq_ctrl_act_2_t *action = &style->seq_ctrl_act[j];
++      fprintf(stderr, "RANLAB_RC_DISCOVERY action=%u parameters=%zu ids=", action->id,
++              action->sz_seq_assoc_ran_param);
++      for (size_t k = 0; k < action->sz_seq_assoc_ran_param; k++)
++        fprintf(stderr, "%s%u", k ? "," : "", action->assoc_ran_param[k].id);
++      fprintf(stderr, "\\n");
++    }
++    if (style->style_type != 2 || style->hdr != FORMAT_2_E2SM_RC_CTRL_HDR ||
++        style->msg != FORMAT_2_E2SM_RC_CTRL_MSG)
++      continue;
++    for (size_t j = 0; j < style->sz_seq_ctrl_act; j++) {
++      const seq_ctrl_act_2_t *action = &style->seq_ctrl_act[j];
++      if (action->id != 65000 || action->sz_seq_assoc_ran_param != 5)
++        continue;
++      bool ids_ok = true;
++      for (size_t k = 0; k < 5; k++)
++        ids_ok = ids_ok && action->assoc_ran_param[k].id == ranlab_param_ids[k];
++      if (ids_ok)
++        return style;
++    }
++  }
++  return NULL;
++}
++
++static rc_ctrl_req_data_t make_rc_action(const ranlab_epoch_t *e)
++{
++  rc_ctrl_req_data_t req = {0};
++  req.hdr.format = FORMAT_2_E2SM_RC_CTRL_HDR;
++  req.msg.format = FORMAT_2_E2SM_RC_CTRL_MSG;
++  req.msg.frmt_2.sz_seq_ctrl_sma = 1;
++  req.msg.frmt_2.action = calloc(1, sizeof(*req.msg.frmt_2.action));
++  assert(req.msg.frmt_2.action != NULL);
++  seq_ctrl_sma_t *style = &req.msg.frmt_2.action[0];
++  style->ctrl_style = 2;
++  style->sz_seq_ctrl_act = 1;
++  style->seq_ctrl_act = calloc(1, sizeof(*style->seq_ctrl_act));
++  assert(style->seq_ctrl_act != NULL);
++  seq_ctrl_act_t *action = &style->seq_ctrl_act[0];
++  action->ctrl_act_id = 65000;
++  action->ctrl_msg_frmt_1 = calloc(1, sizeof(*action->ctrl_msg_frmt_1));
++  assert(action->ctrl_msg_frmt_1 != NULL);
++  action->ctrl_msg_frmt_1->sz_ran_param = 5;
++  action->ctrl_msg_frmt_1->ran_param = calloc(5, sizeof(*action->ctrl_msg_frmt_1->ran_param));
++  assert(action->ctrl_msg_frmt_1->ran_param != NULL);
++  const unsigned values[5] = {e->dl_mcs, e->ul_mcs, e->dl_harq, e->ul_harq, e->grant};
++  for (size_t i = 0; i < 5; i++) {
++    seq_ran_param_t *p = &action->ctrl_msg_frmt_1->ran_param[i];
++    p->ran_param_id = ranlab_param_ids[i];
++    p->ran_param_val.type = ELEMENT_KEY_FLAG_TRUE_RAN_PARAMETER_VAL_TYPE;
++    p->ran_param_val.flag_true = calloc(1, sizeof(*p->ran_param_val.flag_true));
++    assert(p->ran_param_val.flag_true != NULL);
++    p->ran_param_val.flag_true->type = INTEGER_RAN_PARAMETER_VALUE;
++    p->ran_param_val.flag_true->int_ran = values[i];
++  }
++  return req;
++}
++
++static bool outcome_value(const e2sm_rc_ctrl_out_t *out, uint32_t id, int64_t *value)
++{
++  if (out->format != FORMAT_1_E2SM_RC_CTRL_OUT)
++    return false;
++  size_t found = 0;
++  for (size_t i = 0; i < out->frmt_1.sz_seq_ran_param_2; i++) {
++    const seq_ran_param_2_t *p = &out->frmt_1.ran_param[i];
++    if (p->ran_param_id != id)
++      continue;
++    found++;
++    if (p->ran_param_value.type != INTEGER_RAN_PARAMETER_VALUE)
++      return false;
++    *value = p->ran_param_value.int_ran;
++  }
++  return found == 1;
++}
++
++static void run_action_schedule(e2_node_arr_xapp_t *nodes)
++{
++  const char *path = getenv("RANLAB_ACTION_FILE");
++  if (path == NULL || *path == '\0')
++    return;
++  ranlab_epoch_t *epochs = NULL;
++  size_t count = 0;
++  if (!parse_action_file(path, &epochs, &count)) {
++    fprintf(stderr, "RANLAB_RC_ERROR invalid action schedule %s\n", path);
++    exit(EXIT_FAILURE);
++  }
++  if (nodes->len != 1) {
++    fprintf(stderr, "RANLAB_RC_ERROR expected exactly one connected E2 node for global MAC actions\n");
++    exit(EXIT_FAILURE);
++  }
++  e2_node_connected_xapp_t *node = &nodes->n[0];
++  const sm_ran_function_t *rc_rf = NULL;
++  for (size_t i = 0; i < node->len_rf; i++)
++    if (node->rf[i].id == SM_RC_ID) rc_rf = &node->rf[i];
++  const seq_ctrl_style_t *style = rc_rf == NULL ? NULL : find_ranlab_action(rc_rf);
++  if (style == NULL) {
++    fprintf(stderr, "RANLAB_RC_ERROR advertised Ranlab Style 2 action 65000 not found\n");
++    exit(EXIT_FAILURE);
++  }
++  printf("RANLAB_RC_ACTION_DISCOVERED style=2 action=65000 epochs=%zu\n", count);
++  for (size_t i = 0; i < count; i++) {
++    ranlab_epoch_t *e = &epochs[i];
++    char requested_at[40], ack_at[40], applied_at[40], settle_end[40], end_at[40];
++    iso_time_us(now_us(), requested_at);
++    printf("RANLAB_RC_ACTION epoch=%s requested_at=%s dl_max_mcs=%u ul_max_mcs=%u dl_harq_round_max=%u ul_harq_round_max=%u min_grant_prb=%u\n",
++           e->id, requested_at, e->dl_mcs, e->ul_mcs, e->dl_harq, e->ul_harq, e->grant);
++    rc_ctrl_req_data_t req = make_rc_action(e);
++    sm_ans_xapp_t ans = control_sm_xapp_api(&node->id, SM_RC_ID, &req);
++    free_rc_ctrl_req_data(&req);
++    iso_time_us(now_us(), ack_at);
++    if (!ans.success || ans.control_outcome.len == 0) {
++      fprintf(stderr, "RANLAB_RC_ERROR epoch=%s control_ack_missing_outcome\n", e->id);
++      free_byte_array(ans.control_outcome);
++      free(epochs);
++      exit(EXIT_FAILURE);
++    }
++    e2sm_rc_ctrl_out_t outcome = rc_dec_ctrl_out_asn(ans.control_outcome.len, ans.control_outcome.buf);
++    free_byte_array(ans.control_outcome);
++    int64_t effective[7] = {0};
++    bool complete = true;
++    for (size_t k = 0; k < 7; k++)
++      complete = complete && outcome_value(&outcome, ranlab_param_ids[k], &effective[k]);
++    free_e2sm_rc_ctrl_out(&outcome);
++    if (!complete || effective[5] != 0 || effective[0] != e->dl_mcs || effective[1] != e->ul_mcs ||
++        effective[2] != e->dl_harq || effective[3] != e->ul_harq || effective[4] != e->grant) {
++      fprintf(stderr, "RANLAB_RC_ERROR epoch=%s control_rejected_or_readback_mismatch\n", e->id);
++      free(epochs);
++      exit(EXIT_FAILURE);
++    }
++    iso_time_us((uint64_t)effective[6], applied_at);
++    sleep(e->settle);
++    iso_time_us(now_us(), settle_end);
++    iso_time_us(now_us() + (uint64_t)e->measure * 1000000, end_at);
++    printf("RANLAB_RC_ACK epoch=%s acknowledged_at=%s applied_at=%s status=%ld effective_dl_mcs=%ld effective_ul_mcs=%ld effective_dl_harq=%ld effective_ul_harq=%ld effective_min_grant_prb=%ld\n",
++           e->id, ack_at, applied_at, effective[5], effective[0], effective[1], effective[2], effective[3], effective[4]);
++    printf("RANLAB_RC_WINDOW epoch=%s settle_start=%s settle_end=%s measurement_start=%s end=%s\n",
++           e->id, applied_at, settle_end, settle_end, end_at);
++    sleep(e->measure);
++  }
++  free(epochs);
++}
++
+ int main(int argc, char* argv[])
+ {
+   fr_args_t args = init_fr_args(argc, argv);
+@@ -577,6 +784,13 @@ int main(int argc, char* argv[])
+       free_kpm_sub_data(&kpm_sub);
+     }
+   }
++  run_action_schedule(&nodes);
++  if (getenv("RANLAB_EXIT_AFTER_ACTION_SCHEDULE") != NULL &&
++      getenv("RANLAB_ACTION_FILE") != NULL) {
++    printf("RANLAB_ACTION_SCHEDULE_COMPLETE exit=0\n");
++    fflush(stdout);
++    exit(EXIT_SUCCESS);
++  }
+   ////////////
+   // END KPM
+   ////////////
+diff --git a/src/xApp/e42_xapp.c b/src/xApp/e42_xapp.c
+index 63e209a7..c58f8fe7 100644
+--- a/src/xApp/e42_xapp.c
++++ b/src/xApp/e42_xapp.c
+@@ -323,6 +323,7 @@ void free_e42_xapp(e42_xapp_t* xapp)
+   asm volatile("": : :"memory");
+ 
+   e2ap_free_ep_xapp(&xapp->ep);
++  free_byte_array(xapp->last_control_outcome);
+ 
+   free_reg_e2_node(&xapp->e2_nodes); 
+ 
+@@ -509,6 +510,12 @@ sm_ans_xapp_t control_sm_sync_xapp(e42_xapp_t* xapp, global_e2_node_id_t* id, ui
+   // Generate and registry the ric_req_id
+   ric_gen_id_t ric_id = generate_ric_gen_id(xapp, RIC_CONTROL_PROCEDURE_ACTIVE, ran_func_id, id, NULL);
+ 
++  pthread_mutex_lock(&xapp->conn_mtx);
++  free_byte_array(xapp->last_control_outcome);
++  xapp->last_control_outcome = (byte_array_t){0};
++  xapp->last_control_success = false;
++  pthread_mutex_unlock(&xapp->conn_mtx);
++
+   // Send the message
+   send_control_request(xapp, id, ric_id, ctrl_msg);  
+ 
+@@ -516,12 +523,16 @@ sm_ans_xapp_t control_sm_sync_xapp(e42_xapp_t* xapp, global_e2_node_id_t* id, ui
+   cond_wait_sync_ui(&xapp->sync, xapp->sync.wait_ms);
+ 
+   // Answer received
+-  printf("[xApp]: Successfully received CONTROL response\n");
++  pthread_mutex_lock(&xapp->conn_mtx);
++  sm_ans_xapp_t ans = {.success = xapp->last_control_success};
++  if (xapp->last_control_outcome.len > 0)
++    ans.control_outcome = copy_byte_array(xapp->last_control_outcome);
++  pthread_mutex_unlock(&xapp->conn_mtx);
++  printf("[xApp]: CONTROL response success=%d\n", ans.success);
+ 
+   // Remove the active procedure, control request  
+   rm_act_proc(&xapp->act_proc, ric_id.ric_req_id ); 
+  
+-  sm_ans_xapp_t const ans = {.success = true};
+   return ans;
+ }
+ 
+diff --git a/src/xApp/e42_xapp.h b/src/xApp/e42_xapp.h
+index 5cbd31b3..e7eb7976 100644
+--- a/src/xApp/e42_xapp.h
++++ b/src/xApp/e42_xapp.h
+@@ -79,6 +79,8 @@ typedef struct e42_xapp_s
+   db_xapp_t db;
+ 
+   pthread_mutex_t conn_mtx;
++  byte_array_t last_control_outcome;
++  bool last_control_success;
+   atomic_bool connected;
+   atomic_bool stopped;
+   atomic_bool stop_token;
+diff --git a/src/xApp/e42_xapp_api.h b/src/xApp/e42_xapp_api.h
+index 2e1bbb24..58bad3b1 100644
+--- a/src/xApp/e42_xapp_api.h
++++ b/src/xApp/e42_xapp_api.h
+@@ -35,6 +35,7 @@ typedef union{
+ typedef struct{
+   sm_ans_xapp_u u;
+   bool success;
++  byte_array_t control_outcome;
+ } sm_ans_xapp_t;
+ 
+ typedef enum{
+diff --git a/src/xApp/msg_handler_xapp.c b/src/xApp/msg_handler_xapp.c
+index feb0e4e4..099aa656 100644
+--- a/src/xApp/msg_handler_xapp.c
++++ b/src/xApp/msg_handler_xapp.c
+@@ -275,6 +275,12 @@ sm_ind_data_t ind_sm_payload(ric_indication_t const* src)
+ 
+   printf("[xApp]: CONTROL ACK rx\n");
+ 
++  pthread_mutex_lock(&xapp->conn_mtx);
++  free_byte_array(xapp->last_control_outcome);
++  xapp->last_control_outcome = ack->control_outcome != NULL ? copy_byte_array(*ack->control_outcome) : (byte_array_t){0};
++  xapp->last_control_success = true;
++  pthread_mutex_unlock(&xapp->conn_mtx);
++
+   // A pending event is created along with a timer of 5000 ms,
+   // after which an event will be generated
+   pending_event_xapp_t ev = {.ev = E42_RIC_CONTROL_REQUEST_PENDING_EVENT, .id = rv.val.id };
+@@ -303,6 +309,12 @@ sm_ind_data_t ind_sm_payload(ric_indication_t const* src)
+   act_proc_ans_t rv = find_act_proc(&xapp->act_proc, failure->ric_id.ric_req_id);
+   assert(rv.ok == true && "ric_req_id not registered in the registry");
+ 
++  pthread_mutex_lock(&xapp->conn_mtx);
++  free_byte_array(xapp->last_control_outcome);
++  xapp->last_control_outcome = (byte_array_t){0};
++  xapp->last_control_success = false;
++  pthread_mutex_unlock(&xapp->conn_mtx);
++
+   printf("[xApp]: CONTROL FAILURE rx\n");
+ 
+   // A pending event is created along with a timer of 5000 ms,

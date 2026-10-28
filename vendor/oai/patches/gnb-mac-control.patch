@@ -1,0 +1,58 @@
+diff --git a/common/utils/telnetsrv/CMakeLists.txt b/common/utils/telnetsrv/CMakeLists.txt
+index dc0a9e119..35776c012 100644
+--- a/common/utils/telnetsrv/CMakeLists.txt
++++ b/common/utils/telnetsrv/CMakeLists.txt
+@@ -22,6 +22,10 @@ add_dependencies(telnetsrv telnetsrv_enb)
+ target_link_libraries(telnetsrv_enb PRIVATE asn1_nr_rrc_hdrs asn1_lte_rrc_hdrs log_headers)
+ 
+ message(STATUS "No specific telnet functions for gnb")
++message(STATUS "Add ranlab gNB MAC controller telnet module")
++add_library(telnetsrv_ranlab MODULE telnetsrv_ranlab.c)
++target_link_libraries(telnetsrv_ranlab PRIVATE asn1_nr_rrc_hdrs asn1_lte_rrc_hdrs log_headers)
++add_dependencies(telnetsrv telnetsrv_ranlab)
+ 
+ message(STATUS "No specific telnet functions for 4Gue")
+ 
+@@ -57,6 +61,6 @@ add_dependencies(telnetsrv telnetsrv_o1)
+ 
+ # all libraries should be written to root build dir
+ set_target_properties(telnetsrv telnetsrv_enb telnetsrv_5Gue telnetsrv_ci telnetsrv_ciUE
+-                      telnetsrv_bearer telnetsrv_rrc telnetsrv_o1
++                      telnetsrv_bearer telnetsrv_rrc telnetsrv_o1 telnetsrv_ranlab
+                       PROPERTIES LIBRARY_OUTPUT_DIRECTORY ../../..
+ )
+diff --git a/common/utils/telnetsrv/telnetsrv_ranlab.c b/common/utils/telnetsrv/telnetsrv_ranlab.c
+new file mode 100644
+index 000000000..57cd9d965
+--- /dev/null
++++ b/common/utils/telnetsrv/telnetsrv_ranlab.c
+@@ -0,0 +1,29 @@
++/* SPDX-License-Identifier: LicenseRef-CSSL-1.0 */
++/* Local experiment-only, atomic gNB MAC control module. */
++#include <stdio.h>
++#include <string.h>
++#define TELNETSERVERCODE
++#include "telnetsrv.h"
++extern int ranlab_mac_control_submit(const char *, unsigned, unsigned, unsigned, unsigned, unsigned);
++
++static int ranlab_mac(char *buf, int debug, telnet_printfunc_t prnt)
++{
++  (void)debug;
++  char op[16] = {0}, epoch[64] = {0};
++  unsigned dl, ul, dlharq, ulharq, grant;
++  if (sscanf(buf, "%15s", op) == 1 && !strcmp(op, "get")) return 0;
++  if (sscanf(buf, "%15s %63s %u %u %u %u %u",
++             op, epoch, &dl, &ul, &dlharq, &ulharq, &grant) != 7 || strcmp(op, "set")
++      || ranlab_mac_control_submit(epoch, dl, ul, dlharq, ulharq, grant)) {
++    prnt("RANLAB_MAC_CONTROL_REJECTED\\n");
++    return -1;
++  }
++  return 0;
++}
++
++static telnetshell_cmddef_t ranlab_cmds[] = {
++  {"mac", "get | set <epoch> <complete MAC action snapshot>", ranlab_mac, {NULL}, TELNETSRV_CMDFLAG_TELNETONLY, NULL},
++  {"", "", NULL, {NULL}, 0, NULL},
++};
++static telnetshell_vardef_t ranlab_vars[] = {{"", 0, 0, NULL}};
++void add_ranlab_cmds(void) { add_telnetcmd("ranlab", ranlab_vars, ranlab_cmds); }

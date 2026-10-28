@@ -1,0 +1,3 @@
+# Unspecified fields inherit the documented baseline defaults.
+mcs:
+  dl_max: 9

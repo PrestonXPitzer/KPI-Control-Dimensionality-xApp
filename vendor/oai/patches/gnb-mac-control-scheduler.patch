@@ -1,0 +1,78 @@
+diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c
+index 7e4b5fbe7..d8b5b1f91 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c
++++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler.c
+@@ -21,6 +21,67 @@
+ #include "executables/nr-softmodem.h"
+ 
+ #include <errno.h>
++#include <pthread.h>
+ #include <string.h>
+ 
++typedef struct {
++  bool pending;
++  char epoch[64];
++  uint8_t dl_mcs;
++  uint8_t ul_mcs;
++  uint8_t dl_harq;
++  uint8_t ul_harq;
++  uint16_t grant;
++} ranlab_mac_control_t;
++
++static pthread_mutex_t ranlab_mac_control_lock = PTHREAD_MUTEX_INITIALIZER;
++static ranlab_mac_control_t ranlab_mac_control;
++
++int ranlab_mac_control_submit(const char *epoch, unsigned dl, unsigned ul,
++                              unsigned dlharq, unsigned ulharq, unsigned grant)
++{
++  if (epoch == NULL || dl > 28 || ul > 28 || dlharq < 1 || dlharq > 4
++      || ulharq < 1 || ulharq > 4 || grant < 1 || grant > MAX_BWP_SIZE)
++    return -1;
++  pthread_mutex_lock(&ranlab_mac_control_lock);
++  snprintf(ranlab_mac_control.epoch, sizeof(ranlab_mac_control.epoch), "%s", epoch);
++  ranlab_mac_control.dl_mcs = dl;
++  ranlab_mac_control.ul_mcs = ul;
++  ranlab_mac_control.dl_harq = dlharq;
++  ranlab_mac_control.ul_harq = ulharq;
++  ranlab_mac_control.grant = grant;
++  ranlab_mac_control.pending = true;
++  pthread_mutex_unlock(&ranlab_mac_control_lock);
++  return 0;
++}
++
++int ranlab_mac_control_readback(unsigned *dl, unsigned *ul, unsigned *dlharq,
++                                unsigned *ulharq, unsigned *grant)
++{
++  pthread_mutex_lock(&ranlab_mac_control_lock);
++  *dl = ranlab_mac_control.dl_mcs;
++  *ul = ranlab_mac_control.ul_mcs;
++  *dlharq = ranlab_mac_control.dl_harq;
++  *ulharq = ranlab_mac_control.ul_harq;
++  *grant = ranlab_mac_control.grant;
++  pthread_mutex_unlock(&ranlab_mac_control_lock);
++  return 0;
++}
++
++static void ranlab_mac_control_apply(gNB_MAC_INST *gNB)
++{
++  pthread_mutex_lock(&ranlab_mac_control_lock);
++  if (!ranlab_mac_control.pending) { pthread_mutex_unlock(&ranlab_mac_control_lock); return; }
++  nr_cell_sched_t *cell = nr_mac_get_cell_by_phy_id(gNB, 0);
++  cell->dl_bler.max_mcs = ranlab_mac_control.dl_mcs;
++  cell->ul_bler.max_mcs = ranlab_mac_control.ul_mcs;
++  cell->dl_bler.harq_round_max = ranlab_mac_control.dl_harq;
++  cell->ul_bler.harq_round_max = ranlab_mac_control.ul_harq;
++  cell->min_grant_prb = ranlab_mac_control.grant;
++  LOG_I(MAC, "RANLAB_MAC_CONTROL_APPLIED epoch=%s dl_max_mcs=%u ul_max_mcs=%u dl_harq_round_max=%u ul_harq_round_max=%u min_grant_prb=%u\\n", ranlab_mac_control.epoch, ranlab_mac_control.dl_mcs, ranlab_mac_control.ul_mcs, ranlab_mac_control.dl_harq, ranlab_mac_control.ul_harq, ranlab_mac_control.grant);
++  LOG_I(MAC, "RANLAB_MAC_CONTROL_READBACK dl_max_mcs=%u ul_max_mcs=%u dl_harq_round_max=%u ul_harq_round_max=%u min_grant_prb=%u\\n", ranlab_mac_control.dl_mcs, ranlab_mac_control.ul_mcs, ranlab_mac_control.dl_harq, ranlab_mac_control.ul_harq, ranlab_mac_control.grant);
++  ranlab_mac_control.pending = false;
++  pthread_mutex_unlock(&ranlab_mac_control_lock);
++}
++
+ uint8_t nr_get_rv(int rel_round)
+@@ -140,4 +190,5 @@ void gNB_dlsch_ulsch_scheduler(module_id_t module_idP, const int cell_id, frame
+   const NR_ServingCellConfigCommon_t *scc = cc->ServingCellConfigCommon;
+ 
+   NR_SCHED_LOCK(&gNB->sched_lock);
++  ranlab_mac_control_apply(gNB);
+   int slots_frame = cell->frame_structure.numb_slots_frame;

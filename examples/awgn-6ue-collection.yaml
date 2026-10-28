@@ -1,0 +1,47 @@
+# Six concurrent-UE AWGN data-collection run.
+#
+# This starts from the attachment-safe six-UE profile, then enables measured
+# bidirectional UDP traffic.  A passed run records per-UE and cell KPI streams,
+# receiver traffic summaries, and derived multi-UE KPIs in its trial artifact.
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+  dl_processes: 16
+  ul_processes: 16
+
+scheduler:
+  policy: pf
+  min_grant_prb: 5
+  ul_inactivity_frames: 10
+
+channel:
+  # Retain the attachment profile's known-good RFsim channel settings.
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+
+scenario:
+  # All six UEs attach concurrently before either measurement phase starts.
+  ue_count: 6
+
+traffic:
+  # Per-UE offered load. The harness launches all DL flows concurrently and
+  # uses its validated bounded concurrency for UL receiver collection.
+  dl:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30

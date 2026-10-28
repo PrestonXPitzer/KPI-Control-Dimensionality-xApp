@@ -1,0 +1,85 @@
+# Ranlab schema-v2 field dictionary
+
+## Online API envelope (version 1)
+
+The online bridge wraps schema-v2-compatible `cell` and `ues` records in an
+episode envelope. This envelope is distinct from persisted KPI schema v2:
+
+| Field | Semantics |
+|---|---|
+| `schema_version` | Online envelope version, currently `1`. |
+| `episode_id`, `trial_id` | Bridge-assigned episode and experiment identifiers. |
+| `sequence_id` | Strictly increasing report sequence within an episode. |
+| `timestamp_ns` | Monotonic timestamp associated with this report. |
+| `interval_start_ns`, `interval_end_ns` | Monotonic measurement-window boundaries. Must be non-overlapping for `step()` output. |
+| `cell`, `ues` | Cell and per-UE records; existing schema-v2 KPI field names are reused when semantically compatible. |
+| `channel_state`, `traffic_state` | Configured/effective channel and traffic context, identified as configuration rather than measured PHY state where appropriate. |
+| `validity` | Per-field/group presence and quality; null values are not filled with zero. |
+
+The client rejects missing required envelope fields and UE records without a
+stable episode-local logical ID. The wire format and lifecycle fields are in
+[`bridge-protocol.md`](bridge-protocol.md). As of this inventory, the Python
+client exists but the live xApp producer is not implemented, so this envelope
+is a contract, not a claim that E2 indications already contain monotonic
+nanosecond timestamps.
+
+Schema-v2 records are JSON objects written as newline-delimited JSON. Each line is either a `ue` or `cell` record. A missing or unmeasured value is JSON `null`; it is not zero. Timestamps in current captures come from wall-clock log/indication timestamps, not monotonic scheduler clocks. Trial IDs scope records to a restarted Compose trial.
+
+## Common fields
+
+| Field | Meaning |
+|---|---|
+| `schema_version` | Integer schema version, currently `2`. |
+| `record_type` | `ue` or `cell`. |
+| `trial_id` | Ranlab trial identifier. There is no live episode ID in the current API. |
+| `timestamp` | Source log or E2 indication timestamp, ISO-8601. Wall-clock time. |
+| `trial_time_s` | Seconds from the first timestamped record in the parsed capture. |
+| `phase`, `phase_time_s` | Experiment phase and seconds into the phase when an acknowledged control window is available. |
+| `cell_id` | Current single-cell label `gnb0-cell0`. |
+
+## UE record fields
+
+| Canonical path | Source / scope | Unit and semantics | Validity and limitations |
+|---|---|---|---|
+| `ue.logical_id` | Derived by Ranlab | Stable string within the parsed capture | gNB log capture maps RNTI to configured UE service order; E2 capture maps sorted RAN UE IDs seen in that trial. Neither is a persistent subscriber identity across reattach. |
+| `ue.rnti` | gNB log | Hex string, instantaneous identity at sampled block | `null` for E2 KPM records because current KPM output parser does not receive RNTI. |
+| `ue.cu_ue_id`, `ue.in_sync` | gNB log | Integer / boolean sampled from log | `null` when absent. |
+| `radio_measurements.ssb_rsrp_dbm` | gNB MAC statistics or `L1M.SS-RSRP` KPM mapping | dBm average/report | Delayed/averaged report; report age is unavailable. |
+| `radio_measurements.ssb_sinr_db` | gNB `average SINR` or `MR.NRScSSSINR` KPM mapping | dB average/report | May be unavailable; not reconstructed from RFsim configuration. |
+| `radio_measurements.power_headroom_db` | gNB log PH field | dB sampled value | No report age. Null if log field is absent. |
+| `radio_measurements.pcmax_dbm` | gNB log PCMAX field | dBm configured/reported power | Not an instantaneous received-power measurement. |
+| `radio_measurements.pusch_snr_db` | gNB MAC stats | dB OAI estimate in UL stats block | Sampled estimate; not a synchronized PHY trace. |
+| `csi.cqi`, `ri`, `pmi`, `ul_ri`, `tpmi` | Not currently parsed | Unavailable | Always null in current schema writer. |
+| `dl.mcs`, `ul.mcs` | OAI gNB periodic MAC stats | MCS index observed in stats block | Sampled actual scheduler/link-adaptation value; distinct from configured cap. Table index is not emitted by this schema. Null for E2 KPM records. |
+| `dl.bler`, `ul.bler` | OAI gNB periodic MAC stats | Unitless moving estimator | Not an interval initial-transmission BLER; no numerator/denominator in current record. Null for E2 KPM records. |
+| `dl.allocated_prbs`, `ul.allocated_prbs` | OAI stats parser | PRBs in sampled log field, where emitted | Not PRB-symbol interval totals; often unavailable, particularly DL. |
+| `dl.harq_rounds_total`, `ul.harq_rounds_total` | OAI stats counters | Counts by HARQ round, cumulative at sample | Raw vector as printed by OAI; not a completed-TB success denominator. Null for E2. |
+| `dl.harq_rounds_delta`, `ul.harq_rounds_delta` | Derived from consecutive gNB stats records for same RNTI | Per-sample counter delta vector | Null on first sample, counter reset, vector mismatch, or counter decrease. Does not claim that pending HARQ processes succeeded. |
+| `dl.errors_total`, `ul.errors_total` | OAI stats counters | Cumulative count | Raw OAI error counter. Null for E2. |
+| `dl.errors_delta`, `ul.errors_delta` | Derived from consecutive gNB stats records | Per-sample counter delta | Null on first sample or detected reset. |
+| `buffer.total_bytes`, `lcid_bytes`, `tx_bytes`, `rx_bytes` | OAI LCID TX/RX log counters | Bytes in parsed stats block | These are printed byte counters, not RLC queue occupancy, BSR, or interval arrivals. `buffer` availability is false if no LCID byte line is parsed. |
+| `mac_goodput_mbps.dl`, `.ul` | OAI periodic log or E2 `DRB.UEThpDl`/`DRB.UEThpUl` | Mbps | OAI source is an EWMA; E2 source uses KPM's received unit converted from kbps. `kind` identifies source semantics. |
+| `availability` | Derived by parser | Boolean per broad group | Indicates fields were present; it does not imply all nested values are populated. Inspect individual nulls. |
+| `counter_epoch`, `counter_reset` | Derived by gNB parser | Counter generation and reset flag | A detected reset increments the epoch; E2 records use epoch 0 because those counters are not present. |
+| `e2.ran_ue_id` | E2 KPM indication | Integer identity from E2 report | E2 identity in this schema; does not include RNTI. |
+| `e2.measurements` | FlexRIC monitor indication parser | Raw numeric value plus received unit, keyed by measurement name | Only reported values are present. This retains the monitor output and does not assert support for every KPM metric in the standard. |
+
+## Cell record fields
+
+| Canonical path | Source / scope | Unit and semantics | Validity and limitations |
+|---|---|---|---|
+| `scheduler.active_ues` | Number of UE records in a grouped gNB stats cycle or KPM indication | UE count | Observed reporters, not scheduler-eligible UE count. |
+| `scheduler.dl_total_prbs`, `ul_total_prbs` | Configured bandwidth passed to parser | PRBs | Static BWP/bandwidth context; not available slot opportunities. |
+| `scheduler.dl_used_prbs`, `ul_used_prbs` | Sum of per-UE sampled allocation fields in a gNB stats cycle | PRBs | Null if no per-UE allocation was parsed. Not PRB-symbol usage. |
+| `scheduler.dl_prb_utilization`, `ul_prb_utilization` | gNB derived sum/total or KPM `RRU.PrbTotDl`/`RRU.PrbTotUl` | Ratio in [0,1] | gNB parser's ratio is based on sampled PRB values; E2 mapping converts reported percent to ratio. It is not normalized by observed TDD scheduling opportunities. |
+| `aggregate_goodput_mbps.dl`, `.ul` | Sum of UE goodput values in the same group | Mbps | Null when no usable UE rates are available; current gNB parser may aggregate only reporters. |
+| `availability` | Parser-derived flags/counts | Boolean or count | Field presence only; inspect the values and source record. |
+| `e2.measurements` | Cell-level FlexRIC KPM indication | Raw value plus reported unit | Retains only metrics actually received by the xApp. |
+
+## Control event record
+
+`e2-control-events.jsonl` contains `e2_rc_control_epoch` records. Requested and effective values are the complete cell-wide snapshot: `dl_max_mcs` and `ul_max_mcs` (MCS index), `dl_harq_round_max` and `ul_harq_round_max` (round limit), and `min_grant_prb` (PRBs). `requested_at`, `acknowledged_at`, and `applied_at` are wall-clock values. `applied_at` is returned by the patched gNB scheduler-side outcome; it does not provide a frame/slot number. The associated settle and measurement windows are wall-clock boundaries. A future live API must add monotonic timestamps and action request IDs; those are not present in the current schema-v2 KPI records.
+
+## Configured context (not a measurement)
+
+Trial manifests record configured UE count, offered traffic rates, packet sizes, RFsim model/parameters and seed, BWP bandwidth, numerology, TDD pattern, antenna profile, baseline MCS/HARQ/scheduler settings, image references, source revisions, and experiment windows. Offered load is orchestrator input. Configured RFsim AWGN SNR/noise and path loss are channel inputs, not measured per-UE SINR. A requested action is not an applied action until the action outcome/readback record confirms it.

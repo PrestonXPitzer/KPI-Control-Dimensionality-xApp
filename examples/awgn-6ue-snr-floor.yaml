@@ -1,0 +1,70 @@
+# Follow-up six-UE post-acquisition limit bracket.
+#
+# Use after awgn-6ue-snr-ramp.yaml establishes that 20 dB is recoverable.
+# UEs attach and warm up at 64 dB, then this profile resolves the lower range
+# in 5 dB steps. A failed trial remains useful: channel-events.jsonl shows the
+# last level acknowledged by every UE and the logs/KPIs show whether loss of
+# service was radio-related.
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+  dl_processes: 16
+  ul_processes: 16
+
+scheduler:
+  policy: pf
+  min_grant_prb: 5
+  ul_inactivity_frames: 10
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  controller: rfsim_telnet
+  profile:
+    - phase: dl_measurement
+      at_seconds: 5
+      snr_db: 15
+    - phase: dl_measurement
+      at_seconds: 11
+      snr_db: 10
+    - phase: dl_measurement
+      at_seconds: 17
+      snr_db: 5
+    - phase: dl_measurement
+      at_seconds: 23
+      snr_db: 0
+    - phase: ul_measurement
+      at_seconds: 5
+      snr_db: 15
+    - phase: ul_measurement
+      at_seconds: 11
+      snr_db: 10
+    - phase: ul_measurement
+      at_seconds: 17
+      snr_db: 5
+    - phase: ul_measurement
+      at_seconds: 23
+      snr_db: 0
+
+scenario:
+  ue_count: 6
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30

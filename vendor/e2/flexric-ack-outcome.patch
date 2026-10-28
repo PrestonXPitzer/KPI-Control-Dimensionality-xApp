@@ -1,0 +1,11 @@
+diff --git a/src/ric/iApp/msg_handler_iapp.c b/src/ric/iApp/msg_handler_iapp.c
+index 6ff4511..b3bb52e 100644
+--- a/src/ric/iApp/msg_handler_iapp.c
++++ b/src/ric/iApp/msg_handler_iapp.c
+@@ -165,0 +166,6 @@
++  if (src->control_outcome != NULL) {
++    dst->control_outcome = malloc(sizeof(*dst->control_outcome));
++    assert(dst->control_outcome != NULL && "Memory exhausted");
++    *dst->control_outcome = copy_byte_array(*src->control_outcome);
++  }
++

@@ -1,0 +1,104 @@
+--- a/radio/rfsimulator/simulator.cpp
++++ b/radio/rfsimulator/simulator.cpp
+@@ -45,6 +45,7 @@
+ #include <vector>
+ #include <sstream>
+ #include <algorithm>
++#include <cmath>
+ #include <numeric>
+ 
+ #define PORT 4043 // default TCP port for this simulator
+@@ -105,6 +106,7 @@
+ static void getset_currentchannels_type(char *buf, int debug, webdatadef_t *tdata, telnet_printfunc_t prnt);
+ static int rfsimu_setchanmod_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg);
+ static int rfsimu_setdistance_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg);
++static int rfsimu_setimpairment_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg);
+ static int rfsimu_getdistance_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg);
+ static int rfsimu_vtime_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg);
+ static int rfsimu_set_beam_gains(char *buff, int debug, telnet_printfunc_t prnt, void *arg);
+@@ -113,6 +115,7 @@
+     {"show models", "", (cmdfunc_t)rfsimu_setchanmod_cmd, {(webfunc_t)getset_currentchannels_type}, TELNETSRV_CMDFLAG_WEBSRVONLY | TELNETSRV_CMDFLAG_GETWEBTBLDATA, NULL},
+     {"setmodel", "<model name> <model type>", (cmdfunc_t)rfsimu_setchanmod_cmd, {NULL}, TELNETSRV_CMDFLAG_PUSHINTPOOLQ | TELNETSRV_CMDFLAG_TELNETONLY, NULL},
+     {"setdistance", "<model name> <distance>", (cmdfunc_t)rfsimu_setdistance_cmd, {NULL}, TELNETSRV_CMDFLAG_PUSHINTPOOLQ | TELNETSRV_CMDFLAG_NEEDPARAM },
++    {"setimpairment", "<model name> <path loss dB> <noise power dBFS>", (cmdfunc_t)rfsimu_setimpairment_cmd, {NULL}, TELNETSRV_CMDFLAG_PUSHINTPOOLQ | TELNETSRV_CMDFLAG_TELNETONLY, NULL},
+     {"getdistance", "<model name>", (cmdfunc_t)rfsimu_getdistance_cmd, {NULL}, TELNETSRV_CMDFLAG_PUSHINTPOOLQ},
+     {"vtime", "", (cmdfunc_t)rfsimu_vtime_cmd, {NULL}, TELNETSRV_CMDFLAG_PUSHINTPOOLQ | TELNETSRV_CMDFLAG_AUTOUPDATE},
+     {"setbeamgains", "gain1,gain2,...", (cmdfunc_t)rfsimu_set_beam_gains, {NULL}, TELNETSRV_CMDFLAG_PUSHINTPOOLQ | TELNETSRV_CMDFLAG_NEEDPARAM},
+@@ -715,6 +718,41 @@
+   return CMDSTATUS_FOUND;
+ }
+ 
++/* This command is queued and consumed by the RFsim read thread, before it
++ * applies a channel block. Updating both values there avoids a concurrent
++ * mutation of channel_desc_t while rxAddInput() consumes it. */
++static int rfsimu_setimpairment_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg)
++{
++  UNUSED(debug);
++  char modelname[128] = {0};
++  double path_loss_dB = 0.0;
++  double noise_power_dB = 0.0;
++  const int parsed = sscanf(buff, "%127s %lf %lf", modelname, &path_loss_dB, &noise_power_dB);
++  if (parsed != 3 || !std::isfinite(path_loss_dB) || !std::isfinite(noise_power_dB)) {
++    prnt("%s: expected <model name> <finite path loss dB> <finite noise power dBFS>\n", __func__);
++    return CMDSTATUS_VARNOTFOUND;
++  }
++  rfsimulator_state_t *t = (rfsimulator_state_t *)arg;
++  int updated = 0;
++  for (int i = 0; i < MAX_FD_RFSIMU; i++) {
++    buffer_t *b = &t->buf[i];
++    if (b->conn_sock < 0 || b->channel_model == NULL || b->channel_model->model_name == NULL
++        || strcmp(b->channel_model->model_name, modelname) != 0)
++      continue;
++    /* rxAddInput() reads these scalars for every channel block.  This queued
++     * handler is run by the same RFsim receive thread, so update in place and
++     * preserve the descriptor's topology and global registration. */
++    b->channel_model->path_loss_dB = path_loss_dB;
++    b->channel_model->noise_power_dB = noise_power_dB;
++    updated++;
++  }
++  if (updated)
++    LOG_I(HW, "RFSIM_IMPAIRMENT_APPLIED model=%s path_loss_dB=%.3f noise_power_dBFS=%.3f\n", modelname, path_loss_dB, noise_power_dB);
++  else
++    prnt("%s: channel %s not found or not connected\n", __func__, modelname);
++  return CMDSTATUS_FOUND;
++}
++
+ static int rfsimu_getdistance_cmd(char *buff, int debug, telnet_printfunc_t prnt, void *arg)
+ {
+   if (debug)
+--- a/common/utils/telnetsrv/telnetsrv.c
++++ b/common/utils/telnetsrv/telnetsrv.c
+@@ -663,6 +663,7 @@
+ void run_telnetsrv(void) {
+   int sock;
+   char buf[TELNET_MAX_MSGLENGTH];
++  char recvbuf[TELNET_MAX_MSGLENGTH];
+   struct sockaddr cli_addr;
+   unsigned int cli_len = sizeof(cli_addr);
+   int readc, filled;
+@@ -728,11 +729,13 @@
+       memset(buf,0,sizeof(buf));
+ 
+       while(filled < ( TELNET_MAX_MSGLENGTH-1)) {
+-        readc = recv(telnetparams.new_socket, buf+filled, TELNET_MAX_MSGLENGTH-filled-1, 0);
++        const size_t remaining = TELNET_MAX_MSGLENGTH - (size_t)filled - 1;
++        readc = recv(telnetparams.new_socket, recvbuf, remaining, 0);
+ 
+-        if(!readc)
++        if(readc <= 0)
+           break;
+ 
++        memcpy(buf + filled, recvbuf, (size_t)readc);
+         filled += readc;
+ 
+         if(buf[filled-1] == '\n') {
+@@ -741,7 +744,7 @@
+         }
+       }
+ 
+-      if(!readc) {
++      if(readc <= 0) {
+         TELNET_LOG("Telnet Client disconnected.\n");
+         break;
+       }
+

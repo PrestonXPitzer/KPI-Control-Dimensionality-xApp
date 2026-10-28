@@ -1,0 +1,14 @@
+diff --git a/examples/xApp/c/monitor/xapp_kpm_moni.c b/examples/xApp/c/monitor/xapp_kpm_moni.c
+index 040a0288..5cb85648 100644
+--- a/examples/xApp/c/monitor/xapp_kpm_moni.c
++++ b/examples/xApp/c/monitor/xapp_kpm_moni.c
+@@ -556,7 +556,8 @@ int main(int argc, char* argv[])
+   ////////////
+   int const KPM_ran_function = 2;
+ 
+-  for (size_t i = 0; i < nodes.len; ++i) {
++  bool const ranlab_disable_kpm = getenv("RANLAB_DISABLE_KPM") != NULL;
++  for (size_t i = 0; !ranlab_disable_kpm && i < nodes.len; ++i) {
+     e2_node_connected_xapp_t* n = &nodes.n[i];
+ 
+     size_t const idx = find_sm_idx(n->rf, n->len_rf, eq_sm, KPM_ran_function);

@@ -1,0 +1,49 @@
+# Six-UE sustained post-acquisition confirmation at -55 dB nominal SNR.
+# This isolates the midpoint of the failed -50/-55/-60/-65 sweep: a whole
+# measurement interval remains at one acknowledged value after a 64 dB
+# acquisition/warm-up, so pass/fail is directly attributable to this level.
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+  dl_processes: 16
+  ul_processes: 16
+
+scheduler:
+  policy: pf
+  min_grant_prb: 5
+  ul_inactivity_frames: 10
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  controller: rfsim_telnet
+  profile:
+    - phase: dl_measurement
+      at_seconds: 4
+      snr_db: -55
+    - phase: ul_measurement
+      at_seconds: 4
+      snr_db: -55
+
+scenario:
+  ue_count: 6
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30
