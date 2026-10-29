@@ -1,0 +1,111 @@
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
+index 50bf750f6d..eb2c8813ce 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
+@@ -41,10 +41,12 @@ static void nr_rlc_entity_get_stats(
+   }
+ 
+   // Compute HOL waittime, make sure that segmented packets don't have 'zero' time-of-arrival
+-  if (sdu != NULL) {
+-    out->txsdu_wt_us = time_now - sdu->sdu->time_of_arrival;
++  out->txsdu_wt_valid = sdu != NULL && sdu->sdu->time_of_arrival != 0
++                        && time_now >= sdu->sdu->time_of_arrival;
++  if (out->txsdu_wt_valid) {
++    const uint64_t age = time_now - sdu->sdu->time_of_arrival;
++    out->txsdu_wt_us = age > UINT32_MAX ? UINT32_MAX : age;
+   } else {
+-    // No HOL packets --> wait-time == 0
+     out->txsdu_wt_us = 0;
+   }
+ 
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
+index cb9761aa2f..3d5ac1bb87 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
+@@ -6,6 +6,7 @@
+ #define _NR_RLC_ENTITY_H_
+ 
+ #include <stdint.h>
++#include <stdbool.h>
+ 
+ #include "common/utils/time_stat.h"
+ 
+@@ -65,6 +66,7 @@ typedef struct {
+    */
+   double txsdu_avg_time_to_tx; /* (100ms-windowed) per-packet sojourn (SDU to PDU) in microseconds */
+   uint32_t txsdu_wt_us;        /* HOL delay of the current radio bearer, in microseconds */
++  bool txsdu_wt_valid;          /* A timestamped head SDU exists and clock did not move backwards. */
+ 
+   /* RX */
+   uint32_t rxsdu_pkts;         /* number of SDUs received */
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
+index d108198e24..2d7e099c9c 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
+@@ -1745,10 +1745,10 @@ static int generate_tx_pdu(nr_rlc_entity_am_t *entity, char *buffer, int size)
+ 
+   /* No need to 'zero' time-of-arrival;
+   Segmented packets do need to be duplicated in time-sensitive use cases */
+-  if (entity->common.avg_time_is_on) {
++  if (entity->common.avg_time_is_on && sdu->sdu->time_of_arrival != 0) {
+     uint64_t time_now = time_average_now();
+-    uint64_t waited_time = time_now - sdu->sdu->time_of_arrival;
+-    time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, waited_time);
++    if (time_now >= sdu->sdu->time_of_arrival)
++      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, time_now - sdu->sdu->time_of_arrival);
+   }
+ 
+   LOG_D(RLC,
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
+index 0e36987e06..f4d719b895 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
+@@ -64,10 +64,10 @@ static int generate_tx_pdu(nr_rlc_entity_tm_t *entity, char *buffer, int size)
+ 
+   /* No need to 'zero' time-of-arrival; 
+   Segmented packets do need to be duplicated in time-sensitive use cases */
+-  if (entity->common.avg_time_is_on) {
++  if (entity->common.avg_time_is_on && sdu->sdu->time_of_arrival != 0) {
+     uint64_t time_now = time_average_now();
+-    uint64_t waited_time = time_now - sdu->sdu->time_of_arrival;
+-    time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, waited_time);
++    if (time_now >= sdu->sdu->time_of_arrival)
++      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, time_now - sdu->sdu->time_of_arrival);
+   }
+ 
+   /* update buffer status */
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
+index 8f49bb553c..e10d9cf886 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
+@@ -513,10 +513,10 @@ static int generate_tx_pdu(nr_rlc_entity_um_t *entity, char *buffer, int size)
+ 
+   /* No need to 'zero' time-of-arrival; 
+   Segmented packets do need to be duplicated in time-sensitive use cases */
+-  if (entity->common.avg_time_is_on) {
++  if (entity->common.avg_time_is_on && sdu->sdu->time_of_arrival != 0) {
+     uint64_t time_now = time_average_now();
+-    uint64_t waited_time = time_now - sdu->sdu->time_of_arrival;
+-    time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, waited_time);
++    if (time_now >= sdu->sdu->time_of_arrival)
++      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, time_now - sdu->sdu->time_of_arrival);
+   }
+ 
+   nr_rlc_free_sdu_segment(sdu);
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c b/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
+index 348c489df1..a81ae30fbc 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
+@@ -1025,8 +1025,10 @@ void nr_rlc_activate_avg_time_to_tx(const int ue_id,
+   }
+ 
+   if (rb != NULL) {
+-    rb->avg_time_is_on = is_on;
+-    time_average_reset(rb->txsdu_avg_time_to_tx);
++    if (rb->avg_time_is_on != is_on) {
++      rb->avg_time_is_on = is_on;
++      time_average_reset(rb->txsdu_avg_time_to_tx);
++    }
+   } else {
+     LOG_E(RLC, "Radio Bearer (channel ID %d) is NULL for UE %d\n", channel_id, ue_id);
+   }

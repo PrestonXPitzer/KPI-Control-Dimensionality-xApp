@@ -25,6 +25,12 @@ unsigned counters in the monitor. The parser preserves these fields in
 episode, so they are not confirmed telemetry. Field semantics and reset
 limitations are in `schema-v2.md`.
 
+The separate RLC timing patch makes repeated requests to enable averaging
+idempotent and marks HOL age invalid when the head SDU lacks an arrival
+timestamp or the wall clock moves backwards. It excludes SDUs without an
+arrival timestamp from the average. The HOL validity field is not yet exposed
+over E2, and the patch has not been validated in a build or live run.
+
 The gNB log parser consumes values actually emitted by OAI's periodic MAC statistics, not fields inferred from a service-model specification. DL/UL MCS and BLER are sampled OAI scheduler/link-adaptation statistics; BLER is OAI's moving estimator, not a recomputed initial-transmission ratio. HARQ round and error values are cumulative counters and deltas are null on first sample or detected counter reset. Goodput is OAI's EWMA in Mbps. LCID TX/RX byte values are the counters printed in the same stats block; the harness does not label them as queue occupancy.
 
 The E2 parser stores each decoded KPM field with its received unit, scope, timestamp, and raw line. Confirmed mappings in the parser include `DRB.UEThpDl`, `DRB.UEThpUl`, `L1M.SS-RSRP`, `MR.NRScSSSINR`, `RRU.PrbTotDl`, and `RRU.PrbTotUl` when present in an indication. E2 mapping does not populate MCS, queue depth, HOL delay, CQI, PHR, HARQ outcomes, per-UE PRB grants, or frame/slot timestamps; those values remain unavailable. KPM collection is once per second and uses wall-clock indication timestamps, so it cannot establish exact scheduler action boundaries.
