@@ -15,6 +15,7 @@ Status describes code and evidence currently in this repository. Unit fixtures a
 | Python `RanEnvironment` client and wire protocol | Implemented/tested against mock only | `ranlab/environment.py`, `docs/online_rl/bridge-protocol.md`; no compatible live xApp listener exists yet, so this is not end-to-end online control. |
 | Stable live UE identity and reattachment tracking | Unavailable | Offline RNTI/service or RAN UE ID ordering only. |
 | Deterministic masked flattening | Implemented | `ranlab/observation.py`; stateful slots preserve identity across shuffled/missing UE rows. |
+| Bounded online JSONL logging | Implemented and unit-tested; not live-integrated | `ranlab/online_log.py` records normalized cell, UE and action data without blocking producers on disk writes; queue overflow is reported. |
 | P0 queue, grant, HARQ-feedback and delay telemetry | Unavailable | Current logs/KPM do not expose those semantics. |
 | Three scenario categories | Partially implemented | `examples/baseline.yaml`, `examples/awgn-hard.yaml` / `examples/e2-6ue-kpm.yaml`, and heterogeneous-rate configs exist. Not yet unified under episode manifests. |
 | Declarative bridge client example | Implemented as config/protocol example | `examples/online-controller.yaml`; cannot attach until the FlexRIC bridge listener is added. |

@@ -78,6 +78,17 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 
 ## Control event record
 
+For online envelope version 1, `ranlab.OnlineLog` can write separate
+`cell.jsonl`, `ue.jsonl`, and `action.jsonl` files. Cell and UE lines retain
+episode, trial, sequence, and monotonic interval identifiers; each UE line
+contains the original `ue_record`. Action lines retain the caller-supplied
+lifecycle `info`, including its request ID and any unknown values. This
+standalone writer does not generate or validate an application receipt.
+Its bounded queue drops entire submitted observations on overflow and reports
+the drop to the caller; check `dropped` and the return value. Disk errors are
+reported on subsequent submission, flush, or close. Flush does not call fsync.
+These files are distinct from the existing offline schema-v2 exports.
+
 `e2-control-events.jsonl` contains `e2_rc_control_epoch` records. Requested and effective values are the complete cell-wide snapshot: `dl_max_mcs` and `ul_max_mcs` (MCS index), `dl_harq_round_max` and `ul_harq_round_max` (round limit), and `min_grant_prb` (PRBs). `requested_at`, `acknowledged_at`, and `applied_at` are wall-clock values. `applied_at` is returned by the patched gNB scheduler-side outcome; it does not provide a frame/slot number. The associated settle and measurement windows are wall-clock boundaries. A future live API must add monotonic timestamps and action request IDs; those are not present in the current schema-v2 KPI records.
 
 ## Configured context (not a measurement)
