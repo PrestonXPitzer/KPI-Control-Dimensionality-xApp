@@ -1,0 +1,230 @@
+diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
+index 7a96cb1f4a..801c8941a5 100644
+--- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
++++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
+@@ -39,6 +39,7 @@ typedef struct {
+   // Optional
+   // only used to retrieve MAC/RLC stats
+   NR_UE_info_t* ue_info_list[MAX_MOBILES_PER_GNB];
++  ranlab_kpm_snapshot_t ranlab[MAX_MOBILES_PER_GNB];
+ }arr_ue_id_t;
+ 
+ static void free_arr_ue_id(arr_ue_id_t arr_ue_id)
+@@ -110,7 +111,7 @@ static kpm_ind_msg_format_1_t fill_kpm_ind_msg_frm_1(cudu_ue_info_pair_t ue_info
+ 
+ static cudu_ue_info_pair_t fill_ue_related_info(arr_ue_id_t* arr_ue_id, const size_t ue_idx)
+ {
+-  cudu_ue_info_pair_t ue_info = {0};
++  cudu_ue_info_pair_t ue_info = {.ranlab = arr_ue_id->ranlab[ue_idx]};
+ 
+   if (arr_ue_id->ue_id[ue_idx].type == GNB_UE_ID_E2SM) {
+     ue_info.rrc_ue_id = *arr_ue_id->ue_id[ue_idx].gnb.ran_ue_id;  // rrc_ue_id
+@@ -299,7 +300,24 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
+ 
+         // store NR_UE_info_t
+         arr_ue_id.ue_info_list[arr_ue_id.sz] = ue;
+-
++        /* Copy bounded scheduler state under sched_lock; encoding occurs later. */
++        ranlab_kpm_snapshot_t *s = &arr_ue_id.ranlab[arr_ue_id.sz];
++        s->valid = true;
++        s->dl_buffer_valid = sched_ctrl->ranlab_dl_buffer_seen;
++        s->ul_buffer_valid = sched_ctrl->ranlab_bsr_seen;
++        s->dl_buffer_bytes = sched_ctrl->num_total_bytes;
++        s->ul_buffer_bytes = sched_ctrl->estimated_ul_buffer;
++        s->ul_scheduled_bytes = sched_ctrl->sched_ul_bytes;
++        s->dl_new_prbs = ue->mac_stats.dl.total_rbs;
++        s->dl_retx_prbs = ue->mac_stats.dl.total_rbs_retx;
++        s->ul_new_prbs = ue->mac_stats.ul.total_rbs;
++        s->ul_retx_prbs = ue->mac_stats.ul.total_rbs_retx;
++        s->dl_errors = ue->mac_stats.dl.errors;
++        s->ul_errors = ue->mac_stats.ul.errors;
++        for (size_t round = 0; round < 4; ++round) {
++          s->dl_rounds[round] = ue->mac_stats.dl.rounds[round];
++          s->ul_rounds[round] = ue->mac_stats.ul.rounds[round];
++        }
+         arr_ue_id.sz++;
+         break;
+       }
+@@ -461,6 +479,24 @@ static const char* kpm_node_meas_gnb[] = {
+ };
+ 
+ static const char* kpm_meas_du[] = {
++  "RANLAB.DlQueueBytes",
++  "RANLAB.UlBsrEstimateBytes",
++  "RANLAB.UlScheduledBytes",
++  "RANLAB.DlNewPrbs",
++  "RANLAB.DlRetxPrbs",
++  "RANLAB.UlNewPrbs",
++  "RANLAB.UlRetxPrbs",
++  "RANLAB.DlErrors",
++  "RANLAB.UlErrors",
++  "RANLAB.DlRound0",
++  "RANLAB.DlRound1",
++  "RANLAB.DlRound2",
++  "RANLAB.DlRound3",
++  "RANLAB.UlRound0",
++  "RANLAB.UlRound1",
++  "RANLAB.UlRound2",
++  "RANLAB.UlRound3",
++
+   "DRB.RlcSduDelayDl",
+   "DRB.UEThpDl",
+   "DRB.UEThpUl",
+@@ -470,6 +506,24 @@ static const char* kpm_meas_du[] = {
+ };
+ 
+ static const char* kpm_meas_gnb[] = {
++  "RANLAB.DlQueueBytes",
++  "RANLAB.UlBsrEstimateBytes",
++  "RANLAB.UlScheduledBytes",
++  "RANLAB.DlNewPrbs",
++  "RANLAB.DlRetxPrbs",
++  "RANLAB.UlNewPrbs",
++  "RANLAB.UlRetxPrbs",
++  "RANLAB.DlErrors",
++  "RANLAB.UlErrors",
++  "RANLAB.DlRound0",
++  "RANLAB.DlRound1",
++  "RANLAB.DlRound2",
++  "RANLAB.DlRound3",
++  "RANLAB.UlRound0",
++  "RANLAB.UlRound1",
++  "RANLAB.UlRound2",
++  "RANLAB.UlRound3",
++
+   "DRB.PdcpSduVolumeDL",
+   "DRB.PdcpSduVolumeUL",
+   "DRB.RlcSduDelayDl",
+diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
+index 9c029d18bd..e830648a39 100644
+--- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
++++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
+@@ -386,7 +386,62 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+ }
+ #endif
+ 
++/* Private Ranlab research measurements, cumulative modulo 2^32 unless
++ * explicitly a gauge. The scheduler snapshot is captured under its lock. */
++#define RANLAB_MEAS(fn, field, available) \
++static meas_record_lst_t fn(__attribute__((unused)) const label_info_lst_t label, \
++                            __attribute__((unused)) uint32_t gran_period_ms, \
++                            cudu_ue_info_pair_t ue_info, \
++                            __attribute__((unused)) const size_t ue_idx, \
++                            __attribute__((unused)) e2_node_level_stats_t *node_stats) \
++{ \
++  meas_record_lst_t result = {0}; \
++  if (!ue_info.ranlab.valid || !(available)) { \
++    result.value = NO_VALUE_MEAS_VALUE; \
++  } else { \
++    result.value = INTEGER_MEAS_VALUE; \
++    result.int_val = ue_info.ranlab.field; \
++  } \
++  return result; \
++}
++RANLAB_MEAS(ranlab_DlQueueBytes, dl_buffer_bytes, ue_info.ranlab.dl_buffer_valid)
++RANLAB_MEAS(ranlab_UlBsrEstimateBytes, ul_buffer_bytes, ue_info.ranlab.ul_buffer_valid)
++RANLAB_MEAS(ranlab_UlScheduledBytes, ul_scheduled_bytes, ue_info.ranlab.ul_buffer_valid)
++RANLAB_MEAS(ranlab_DlNewPrbs, dl_new_prbs, true)
++RANLAB_MEAS(ranlab_DlRetxPrbs, dl_retx_prbs, true)
++RANLAB_MEAS(ranlab_UlNewPrbs, ul_new_prbs, true)
++RANLAB_MEAS(ranlab_UlRetxPrbs, ul_retx_prbs, true)
++RANLAB_MEAS(ranlab_DlErrors, dl_errors, true)
++RANLAB_MEAS(ranlab_UlErrors, ul_errors, true)
++RANLAB_MEAS(ranlab_DlRound0, dl_rounds[0], true)
++RANLAB_MEAS(ranlab_DlRound1, dl_rounds[1], true)
++RANLAB_MEAS(ranlab_DlRound2, dl_rounds[2], true)
++RANLAB_MEAS(ranlab_DlRound3, dl_rounds[3], true)
++RANLAB_MEAS(ranlab_UlRound0, ul_rounds[0], true)
++RANLAB_MEAS(ranlab_UlRound1, ul_rounds[1], true)
++RANLAB_MEAS(ranlab_UlRound2, ul_rounds[2], true)
++RANLAB_MEAS(ranlab_UlRound3, ul_rounds[3], true)
++
+ static kv_measure_t lst_measure[] = {
++#if defined (NGRAN_GNB_DU)
++  {.key = "RANLAB.DlQueueBytes", .value = ranlab_DlQueueBytes },
++  {.key = "RANLAB.UlBsrEstimateBytes", .value = ranlab_UlBsrEstimateBytes },
++  {.key = "RANLAB.UlScheduledBytes", .value = ranlab_UlScheduledBytes },
++  {.key = "RANLAB.DlNewPrbs", .value = ranlab_DlNewPrbs },
++  {.key = "RANLAB.DlRetxPrbs", .value = ranlab_DlRetxPrbs },
++  {.key = "RANLAB.UlNewPrbs", .value = ranlab_UlNewPrbs },
++  {.key = "RANLAB.UlRetxPrbs", .value = ranlab_UlRetxPrbs },
++  {.key = "RANLAB.DlErrors", .value = ranlab_DlErrors },
++  {.key = "RANLAB.UlErrors", .value = ranlab_UlErrors },
++  {.key = "RANLAB.DlRound0", .value = ranlab_DlRound0 },
++  {.key = "RANLAB.DlRound1", .value = ranlab_DlRound1 },
++  {.key = "RANLAB.DlRound2", .value = ranlab_DlRound2 },
++  {.key = "RANLAB.DlRound3", .value = ranlab_DlRound3 },
++  {.key = "RANLAB.UlRound0", .value = ranlab_UlRound0 },
++  {.key = "RANLAB.UlRound1", .value = ranlab_UlRound1 },
++  {.key = "RANLAB.UlRound2", .value = ranlab_UlRound2 },
++  {.key = "RANLAB.UlRound3", .value = ranlab_UlRound3 },
++#endif
+   {.key = "DRB.PdcpSduVolumeDL", .value = fill_DRB_PdcpSduVolumeDL },
+   {.key = "DRB.PdcpSduVolumeUL", .value = fill_DRB_PdcpSduVolumeUL },
+   {.key = "L1M.SS-RSRP",         .value = fill_L1M_SS_RSRP },
+diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
+index 14d1975c4e..30d9ca273c 100644
+--- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
++++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
+@@ -12,6 +12,15 @@
+ #include "openair2/LAYER2/nr_rlc/nr_rlc_oai_api.h"
+ 
+ typedef struct {
++  bool valid, dl_buffer_valid, ul_buffer_valid;
++  uint32_t dl_buffer_bytes, ul_buffer_bytes, ul_scheduled_bytes;
++  uint32_t dl_new_prbs, dl_retx_prbs, ul_new_prbs, ul_retx_prbs;
++  uint32_t dl_rounds[4], ul_rounds[4];
++  uint32_t dl_errors, ul_errors;
++} ranlab_kpm_snapshot_t;
++
++typedef struct {
++  ranlab_kpm_snapshot_t ranlab;
+   uint32_t rrc_ue_id;
+   NR_UE_info_t* ue;
+ 
+diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
+index 7589603ccb..319d499797 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
++++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
+@@ -315,6 +315,7 @@ static uint32_t update_dlsch_buffer(frame_t frame, slot_t slot, NR_UE_info_t *UE
+ 
+   mac_rlc_status_resp_t ret[n];
+   nr_mac_rlc_status_ind(UE->rnti, frame, n, ch, ret);
++  sched_ctrl->ranlab_dl_buffer_seen = true;
+ 
+   for (int i = 0; i < n; ++i) {
+     logical_chan_id_t lcid = ch[i];
+diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
+index fe68219ee9..a49677bb04 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
++++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
+@@ -595,6 +595,7 @@ static int nr_process_mac_pdu(gNB_MAC_INST *nrmac,
+       case UL_SCH_LCID_S_BSR:
+         /* Extract short BSR value */
+         ce_ptr = &pduP[mac_subheader_len];
++        sched_ctrl->ranlab_bsr_seen = true;
+         sched_ctrl->estimated_ul_buffer = estimate_ul_buffer_short_bsr((NR_BSR_SHORT *)ce_ptr);
+         sched_ctrl->sched_ul_bytes = 0;
+         LOG_D(NR_MAC, "SHORT BSR at %4d.%2d, est buf %d\n", frameP, slot, sched_ctrl->estimated_ul_buffer);
+@@ -604,6 +605,7 @@ static int nr_process_mac_pdu(gNB_MAC_INST *nrmac,
+       case UL_SCH_LCID_L_BSR:
+         /* Extract long BSR value */
+         ce_ptr = &pduP[mac_subheader_len];
++        sched_ctrl->ranlab_bsr_seen = true;
+         sched_ctrl->estimated_ul_buffer = estimate_ul_buffer_long_bsr((NR_BSR_LONG *)ce_ptr);
+         sched_ctrl->sched_ul_bytes = 0;
+         LOG_D(NR_MAC, "LONG BSR at %4d.%2d, estim buf %d\n", frameP, slot, sched_ctrl->estimated_ul_buffer);
+diff --git a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
+index f7054f746b..e84300fc26 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
++++ b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
+@@ -668,6 +668,9 @@ typedef struct {
+   int sched_ul_bytes;
+   /// estimation of the UL buffer size
+   int estimated_ul_buffer;
++  /* Research KPM availability: no BSR must not be presented as zero. */
++  bool ranlab_bsr_seen;
++  bool ranlab_dl_buffer_seen;
+ 
+   /// PHR info: power headroom level (dB)
+   int ph;

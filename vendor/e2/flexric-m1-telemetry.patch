@@ -1,0 +1,43 @@
+--- a/examples/xApp/c/monitor/xapp_kpm_moni.c
++++ b/examples/xApp/c/monitor/xapp_kpm_moni.c
+@@ -90,7 +90,10 @@
+ static
+ char *get_meas_unit(const char *name)
+ {
+-  return assoc_ht_open_value(&ht, &name);
++  if (strncmp(name, "RANLAB.", 7) == 0)
++    return strstr(name, "Bytes") ? "bytes" : "count";
++  char *unit = assoc_ht_open_value(&ht, &name);
++  return unit != NULL ? unit : "unknown";
+ }
+ 
+ static
+@@ -144,14 +147,14 @@
+ {
+   char *name_unit = get_meas_unit(name_str);
+   if (label_info.noLabel != NULL) {
+-    printf("%s = %d %s\n", name_str, meas_record.int_val, name_unit);
++    printf("%s = %u %s\n", name_str, meas_record.int_val, name_unit);
+   } else if (label_info.distBinX != NULL && meas_record.int_val > 0) {
+     printf("%s[BinX=%d", name_str, *label_info.distBinX);
+     if (label_info.distBinY != NULL)
+       printf("][BinY=%d", *label_info.distBinY);
+     if (label_info.distBinZ != NULL)
+       printf("][BinZ=%d", *label_info.distBinZ);
+-    printf("] = %d %s\n", meas_record.int_val, name_unit);
++    printf("] = %u %s\n", meas_record.int_val, name_unit);
+   }
+ }
+ 
+@@ -177,7 +180,10 @@
+ {
+   // Get the value of the Measurement
+   char *name_str = cp_ba_to_str(meas_type.name);
+-  get_meas_value[record_item.value](name_str, label_info, record_item);
++  if (record_item.value == NO_VALUE_MEAS_VALUE)
++    printf("%s = NO_VALUE\n", name_str);
++  else if (record_item.value < END_MEAS_VALUE && get_meas_value[record_item.value] != NULL)
++    get_meas_value[record_item.value](name_str, label_info, record_item);
+   free(name_str);
+ }
+ 

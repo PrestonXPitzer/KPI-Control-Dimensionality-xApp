@@ -63,6 +63,21 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | `counter_epoch`, `counter_reset` | Derived by gNB parser | Counter generation and reset flag | A detected reset increments the epoch; E2 records use epoch 0 because those counters are not present. |
 | `e2.ran_ue_id` | E2 KPM indication | Integer identity from E2 report | E2 identity in this schema; does not include RNTI. |
 | `e2.measurements` | FlexRIC monitor indication parser | Raw numeric value plus received unit, keyed by measurement name | Only reported values are present. This retains the monitor output and does not assert support for every KPM metric in the standard. |
+| `e2.research.dl_queue_bytes` | Private Ranlab KPM; MAC scheduler's latest aggregate RLC status | Bytes, sampled gauge | Includes scheduler-visible logical-channel data and RLC status/retransmission bytes; sampled at the latest DL buffer update, not necessarily at indication time. Null until a status update. |
+| `e2.research.ul_bsr_estimate_bytes` | Private Ranlab KPM; MAC `estimated_ul_buffer` | Bytes, sampled gauge | Quantized BSR-derived estimate, subsequently reduced as MAC data arrives; null until a BSR has been received. It is not the UE's actual queue. |
+| `e2.research.ul_scheduled_bytes` | Private Ranlab KPM; MAC `sched_ul_bytes` | Bytes, sampled gauge | Scheduler bookkeeping for UL bytes scheduled against the estimate; reset on BSR and adjusted on HARQ completion. Not a count of all undelivered bytes. Null until a BSR. |
+| `e2.research.{dl,ul}_{new,retx}_prbs_total` | Private Ranlab KPM; MAC `total_rbs` / `total_rbs_retx` | Cumulative PRB allocations, modulo 2^32 | Counted separately for new transmissions and retransmissions; PRB counts, not PRB-symbols. Reset on UE context replacement; no interval delta or reset detection is inferred here. |
+| `e2.research.{dl,ul}_round_0_total` through `_round_3_total` | Private Ranlab KPM; MAC grant round counters | Cumulative grants, modulo 2^32 | Counts scheduling attempts by round, not feedback outcomes or completed transport blocks. Reset on UE context replacement; in-flight processes remain unresolved. |
+| `e2.research.{dl,ul}_errors_total` | Private Ranlab KPM; MAC error counters | Cumulative counts, modulo 2^32 | OAI scheduler error counters; do not treat as a complete initial-BLER denominator. Reset on UE context replacement. |
+
+The private `RANLAB.*` names are research extensions carried in E2SM-KPM,
+not standardized measurement names. Each UE's scheduler values are copied
+under the MAC scheduler lock and encoded afterward; they are sampled at the
+configured KPM reporting period (currently one second). The snapshot patch and
+monitor decoder have not yet been compiled or validated in a live episode.
+`NO_VALUE` is omitted from the numeric measurements and represented as null in
+`e2.research`. The source counter truncation and identity/reset ambiguity
+preclude deriving safe interval deltas without further lifecycle information.
 
 ## Cell record fields
 

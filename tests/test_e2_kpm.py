@@ -6,6 +6,25 @@ from ranlab.e2_kpm import (latest_completed_action_chunk, latest_indication_ue_c
 
 
 class E2KpmTests(unittest.TestCase):
+    def test_research_snapshots_preserve_ue_scope_and_missing_values(self):
+        log = ("2026-10-18T15:00:00Z 1 KPM ind_msg latency = 1 [μs]\n"
+               "2026-10-18T15:00:00Z UE ID type = gNB, amf_ue_ngap_id = 1\n"
+               "2026-10-18T15:00:00Z ran_ue_id = 1\n"
+               "2026-10-18T15:00:00Z RANLAB.DlQueueBytes = 50 bytes\n"
+               "2026-10-18T15:00:00Z RANLAB.UlBsrEstimateBytes = NO_VALUE\n"
+               "2026-10-18T15:00:00Z RANLAB.DlNewPrbs = 4294967295 count\n"
+               "2026-10-18T15:00:00Z UE ID type = gNB, amf_ue_ngap_id = 2\n"
+               "2026-10-18T15:00:00Z ran_ue_id = 2\n"
+               "2026-10-18T15:00:00Z RANLAB.DlQueueBytes = 0 bytes\n"
+               "2026-10-18T15:00:00Z RANLAB.DlNewPrbs = 3 count\n")
+        _, records, _ = parse_flexric_log(log, "trial")
+        first, second = [record["e2"]["research"] for record in records]
+        self.assertEqual(first["dl_queue_bytes"], 50)
+        self.assertIsNone(first["ul_bsr_estimate_bytes"])
+        self.assertEqual(first["dl_new_prbs_total"], 4294967295)
+        self.assertEqual(second["dl_queue_bytes"], 0)
+        self.assertEqual(second["dl_new_prbs_total"], 3)
+
     def test_neural_consumed_action_is_parsed_for_rc_correlation(self):
         log = ('RANLAB_NEURAL_CONSUMED request_id=neural-1 '
                'model_version=ranlab-kpi-control-mlp-v1 '

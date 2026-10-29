@@ -8,6 +8,19 @@ TIMESTAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d
 UE_ID = re.compile(r"ran_ue_id\s*=\s*(?:0x)?([0-9a-fA-F]+)")
 MEASUREMENT = re.compile(r"^([A-Za-z0-9_.-]+(?:\[[^]]+\])?)\s*=\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(.*)$")
 CONTROL_KV = re.compile(r"([A-Za-z0-9_.+-]+)=([^\s]+)")
+RESEARCH_MEASUREMENTS = {
+    "RANLAB.DlQueueBytes": "dl_queue_bytes",
+    "RANLAB.UlBsrEstimateBytes": "ul_bsr_estimate_bytes",
+    "RANLAB.UlScheduledBytes": "ul_scheduled_bytes",
+    "RANLAB.DlNewPrbs": "dl_new_prbs_total",
+    "RANLAB.DlRetxPrbs": "dl_retx_prbs_total",
+    "RANLAB.UlNewPrbs": "ul_new_prbs_total",
+    "RANLAB.UlRetxPrbs": "ul_retx_prbs_total",
+    "RANLAB.DlErrors": "dl_errors_total",
+    "RANLAB.UlErrors": "ul_errors_total",
+    **{f"RANLAB.{direction}Round{index}": f"{direction.lower()}_round_{index}_total"
+       for direction in ("Dl", "Ul") for index in range(4)},
+}
 NEURAL_CONSUMED = re.compile(
     r"RANLAB_NEURAL_CONSUMED request_id=(\S+) model_version=(\S+) "
     r"input_timestamp=(\S+) action=(\{[^\n]+\})")
@@ -173,6 +186,12 @@ def parse_flexric_log(text, trial_id, bandwidth_rb=106, model_versions=None, win
 
             dl_kbps, ul_kbps = value("DRB.UEThpDl"), value("DRB.UEThpUl")
             rsrp, sinr = value("L1M.SS-RSRP"), value("MR.NRScSSSINR")
+            research = {}
+            for raw_name, canonical in RESEARCH_MEASUREMENTS.items():
+                raw = value(raw_name)
+                # The private measurements are unsigned 32-bit integers.
+                research[canonical] = (int(raw) if raw is not None and raw.is_integer()
+                                       and 0 <= raw <= 0xffffffff else None)
             logical_id = logical_ids.get(ue["ran_ue_id"])
             record = {
                 "schema_version": 2, "record_type": "ue", "trial_id": trial_id,
@@ -191,7 +210,7 @@ def parse_flexric_log(text, trial_id, bandwidth_rb=106, model_versions=None, win
                                   "buffer": False},
                 "counter_epoch": 0, "counter_reset": False,
                 "e2": {"ran_ue_id": ue["ran_ue_id"], "measurements": measurements,
-                       "service_model": "E2SM-KPM", **(model_versions or {})},
+                       "research": research, "service_model": "E2SM-KPM", **(model_versions or {})},
             }
             ue_records.append(record)
             per_ue.append(record)
