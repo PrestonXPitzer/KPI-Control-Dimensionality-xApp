@@ -9,6 +9,12 @@ UE_ID = re.compile(r"ran_ue_id\s*=\s*(?:0x)?([0-9a-fA-F]+)")
 MEASUREMENT = re.compile(r"^([A-Za-z0-9_.-]+(?:\[[^]]+\])?)\s*=\s*(-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)\s*(.*)$")
 CONTROL_KV = re.compile(r"([A-Za-z0-9_.+-]+)=([^\s]+)")
 RESEARCH_MEASUREMENTS = {
+    "RANLAB.Rnti": "rnti",
+    "RANLAB.UeGeneration": "ue_generation",
+    "RANLAB.DlRlcHolUs": "dl_rlc_hol_us",
+    "RANLAB.DlRlcBufferBytes": "dl_rlc_buffer_bytes",
+    "RANLAB.DlRlcArrivalBytes": "dl_rlc_arrival_bytes_total",
+    "RANLAB.DlRlcDeliveredBytes": "dl_rlc_delivered_bytes_total",
     "RANLAB.DlQueueBytes": "dl_queue_bytes",
     "RANLAB.UlBsrEstimateBytes": "ul_bsr_estimate_bytes",
     "RANLAB.UlScheduledBytes": "ul_scheduled_bytes",

@@ -42,7 +42,7 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | Canonical path | Source / scope | Unit and semantics | Validity and limitations |
 |---|---|---|---|
 | `ue.logical_id` | Derived by Ranlab | Stable string within the parsed capture | gNB log capture maps RNTI to configured UE service order; E2 capture maps sorted RAN UE IDs seen in that trial. Neither is a persistent subscriber identity across reattach. |
-| `ue.rnti` | gNB log | Hex string, instantaneous identity at sampled block | `null` for E2 KPM records because current KPM output parser does not receive RNTI. |
+| `ue.rnti` | gNB log | Hex string, instantaneous identity at sampled block | `null` in the legacy E2 KPM field; private research snapshots expose the numeric RNTI separately under `e2.research.rnti`. |
 | `ue.cu_ue_id`, `ue.in_sync` | gNB log | Integer / boolean sampled from log | `null` when absent. |
 | `radio_measurements.ssb_rsrp_dbm` | gNB MAC statistics or `L1M.SS-RSRP` KPM mapping | dBm average/report | Delayed/averaged report; report age is unavailable. |
 | `radio_measurements.ssb_sinr_db` | gNB `average SINR` or `MR.NRScSSSINR` KPM mapping | dB average/report | May be unavailable; not reconstructed from RFsim configuration. |
@@ -75,6 +75,10 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | `e2.research.dl_feedback_success_total`, `dl_feedback_failure_total`, `dl_feedback_timeout_total` | Private Ranlab KPM; DL HARQ handler | Cumulative resolved feedback events modulo 2^32 | Failure includes NACK, unreliable feedback and missing feedback; timeout is the subset advanced by the missing-feedback path. Pending processes are not counted as successes. |
 | `e2.research.dl_initial_success_total`, `dl_initial_failure_total` | Private Ranlab KPM; DL HARQ handler | Cumulative resolved round-zero feedback events modulo 2^32 | Failure includes missing or unreliable feedback. Delta ratios describe feedback resolved in the interval, not a cohort of grants made in that interval. |
 | `e2.research.ul_crc_pass_total`, `ul_crc_fail_total`, `ul_initial_pass_total`, `ul_initial_fail_total`, `ul_feedback_missing_total` | Private Ranlab KPM; UL HARQ handler | Cumulative feedback events modulo 2^32 | Pass/fail follow the matched MAC receive result; fail includes no received SDU. Missing tracks skipped unmatched pending processes separately and is excluded from pass/fail. Initial counters are for round zero only. |
+| `e2.research.rnti`, `ue_generation` | Private Ranlab KPM; MAC UE context | Numeric RNTI and process-local generation | A new MAC context receives a new generation. This distinguishes RNTI reuse within a process; it is not a subscriber identity and resets when the gNB restarts. |
+| `e2.research.dl_rlc_buffer_bytes` | Private Ranlab KPM; DRB 1 RLC status | Bytes, sampled gauge | RLC transmit and retransmit buffer size, excluding status PDUs. Collected outside the scheduler lock and discarded if the MAC UE context changed. |
+| `e2.research.dl_rlc_hol_us` | Private Ranlab KPM; DRB 1 RLC | Microseconds, sampled head-SDU age | Null if no head SDU, the SDU predates timing activation, or the realtime clock moved backwards. In AM mode a retransmission is preferred over the new-transmission queue; age is capped at 2^32-1 microseconds. |
+| `e2.research.dl_rlc_arrival_bytes_total`, `dl_rlc_delivered_bytes_total` | Private Ranlab KPM; DRB 1 AM RLC | Bytes, cumulative modulo 2^32 | Accepted incoming SDU bytes and OAI's successfully transmitted SDU byte counter. Null for non-AM bearers. Neither is an interval delta; delivery is RLC semantics, not application goodput. |
 
 The private `RANLAB.*` names are research extensions carried in E2SM-KPM,
 not standardized measurement names. Each UE's scheduler values are copied
@@ -84,6 +88,8 @@ monitor decoder have not yet been compiled or validated in a live episode.
 `NO_VALUE` is omitted from the numeric measurements and represented as null in
 `e2.research`. The source counter truncation and identity/reset ambiguity
 preclude deriving safe interval deltas without further lifecycle information.
+The generation permits detection of MAC UE context replacement but not every
+possible RLC bearer reestablishment within the same MAC context.
 
 ## Cell record fields
 

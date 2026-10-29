@@ -28,8 +28,12 @@ limitations are in `schema-v2.md`.
 The separate RLC timing patch makes repeated requests to enable averaging
 idempotent and marks HOL age invalid when the head SDU lacks an arrival
 timestamp or the wall clock moves backwards. It excludes SDUs without an
-arrival timestamp from the average. The HOL validity field is not yet exposed
-over E2, and the patch has not been validated in a build or live run.
+arrival timestamp from the average. The KPM patch snapshots DRB 1 RLC data
+outside the scheduler lock and discards the RLC snapshot when a subsequent
+MAC-context generation check detects departure or RNTI reuse. It exposes HOL,
+buffer and AM byte counters as private measurements. The patches have not been
+validated in a build or live run; bearer reestablishment within an unchanged
+MAC context is not independently identified.
 
 The gNB log parser consumes values actually emitted by OAI's periodic MAC statistics, not fields inferred from a service-model specification. DL/UL MCS and BLER are sampled OAI scheduler/link-adaptation statistics; BLER is OAI's moving estimator, not a recomputed initial-transmission ratio. HARQ round and error values are cumulative counters and deltas are null on first sample or detected counter reset. Goodput is OAI's EWMA in Mbps. LCID TX/RX byte values are the counters printed in the same stats block; the harness does not label them as queue occupancy.
 

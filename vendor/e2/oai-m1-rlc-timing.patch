@@ -1,8 +1,8 @@
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
-index 50bf750f6d..eb2c8813ce 100644
+index 50bf750f6d..4832766663 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
-@@ -41,10 +41,12 @@ static void nr_rlc_entity_get_stats(
+@@ -41,17 +41,22 @@ static void nr_rlc_entity_get_stats(
    }
  
    // Compute HOL waittime, make sure that segmented packets don't have 'zero' time-of-arrival
@@ -18,8 +18,20 @@ index 50bf750f6d..eb2c8813ce 100644
      out->txsdu_wt_us = 0;
    }
  
+-  if (entity->avg_time_is_on)
++  out->txsdu_avg_valid = false;
++  if (entity->avg_time_is_on) {
+     out->txsdu_avg_time_to_tx = time_average_get_average(entity->txsdu_avg_time_to_tx, time_now);
+-  else
++    out->txsdu_avg_valid = entity->txsdu_avg_time_to_tx->r.size > 0;
++  } else {
+     out->txsdu_avg_time_to_tx = 0;
++  }
+ }
+ 
+ nr_rlc_entity_t *new_nr_rlc_entity_am(int rx_maxsize,
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
-index cb9761aa2f..3d5ac1bb87 100644
+index cb9761aa2f..a2fcf5955c 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
 @@ -6,6 +6,7 @@
@@ -30,9 +42,11 @@ index cb9761aa2f..3d5ac1bb87 100644
  
  #include "common/utils/time_stat.h"
  
-@@ -65,6 +66,7 @@ typedef struct {
+@@ -64,7 +65,9 @@ typedef struct {
+    * => to control it, 'txsdu_wt_us' that measures the current HOL-delay is added.
     */
    double txsdu_avg_time_to_tx; /* (100ms-windowed) per-packet sojourn (SDU to PDU) in microseconds */
++  bool txsdu_avg_valid;        /* Averaging window contains a timestamped sample. */
    uint32_t txsdu_wt_us;        /* HOL delay of the current radio bearer, in microseconds */
 +  bool txsdu_wt_valid;          /* A timestamped head SDU exists and clock did not move backwards. */
  
@@ -93,10 +107,23 @@ index 8f49bb553c..e10d9cf886 100644
  
    nr_rlc_free_sdu_segment(sdu);
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c b/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
-index 348c489df1..a81ae30fbc 100644
+index 348c489df1..a30d3455d2 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_oai_api.c
-@@ -1025,8 +1025,10 @@ void nr_rlc_activate_avg_time_to_tx(const int ue_id,
+@@ -1016,7 +1016,11 @@ void nr_rlc_activate_avg_time_to_tx(const int ue_id,
+ {
+   nr_rlc_entity_t *rb;
+   nr_rlc_manager_lock(nr_rlc_ue_manager);
+-  nr_rlc_ue_t *ue = nr_rlc_manager_get_ue(nr_rlc_ue_manager, ue_id);
++  nr_rlc_ue_t *ue = nr_rlc_manager_find_ue(nr_rlc_ue_manager, ue_id);
++  if (ue == NULL) {
++    nr_rlc_manager_unlock(nr_rlc_ue_manager);
++    return;
++  }
+ 
+   switch (channel_id) {
+   case 1 ... 3: rb = ue->srb[channel_id - 1]; break;
+@@ -1025,8 +1029,10 @@ void nr_rlc_activate_avg_time_to_tx(const int ue_id,
    }
  
    if (rb != NULL) {
@@ -109,3 +136,49 @@ index 348c489df1..a81ae30fbc 100644
    } else {
      LOG_E(RLC, "Radio Bearer (channel ID %d) is NULL for UE %d\n", channel_id, ue_id);
    }
+@@ -1039,7 +1045,11 @@ bool nr_rlc_get_statistics(int ue_id, int srb_flag, int rb_id, nr_rlc_statistics
+ {
+   bool ret;
+   nr_rlc_manager_lock(nr_rlc_ue_manager);
+-  nr_rlc_ue_t *ue = nr_rlc_manager_get_ue(nr_rlc_ue_manager, ue_id);
++  nr_rlc_ue_t *ue = nr_rlc_manager_find_ue(nr_rlc_ue_manager, ue_id);
++  if (ue == NULL) {
++    nr_rlc_manager_unlock(nr_rlc_ue_manager);
++    return false;
++  }
+ 
+   nr_rlc_entity_t *rb = NULL;
+ 
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.c b/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.c
+index 4884498d33..4f86b96278 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.c
+@@ -63,6 +63,16 @@ void nr_rlc_manager_unlock(nr_rlc_ue_manager_t *_m)
+   }
+ }
+ 
++/* Must be called with lock acquired. Unlike get_ue, never creates state. */
++nr_rlc_ue_t *nr_rlc_manager_find_ue(nr_rlc_ue_manager_t *_m, int ue_id)
++{
++  nr_rlc_ue_manager_internal_t *m = _m;
++  for (int i = 0; i < m->ue_count; ++i)
++    if (m->ue_list[i]->ue_id == ue_id)
++      return m->ue_list[i];
++  return NULL;
++}
++
+ /* must be called with lock acquired */
+ nr_rlc_ue_t *nr_rlc_manager_get_ue(nr_rlc_ue_manager_t *_m, int ue_id)
+ {
+diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.h b/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.h
+index d0dd896570..5258114ff5 100644
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.h
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_ue_manager.h
+@@ -40,6 +40,7 @@ int nr_rlc_manager_get_gnb_flag(nr_rlc_ue_manager_t *m);
+ void nr_rlc_manager_lock(nr_rlc_ue_manager_t *m);
+ void nr_rlc_manager_unlock(nr_rlc_ue_manager_t *m);
+ 
++nr_rlc_ue_t *nr_rlc_manager_find_ue(nr_rlc_ue_manager_t *m, int ue_id);
+ nr_rlc_ue_t *nr_rlc_manager_get_ue(nr_rlc_ue_manager_t *m, int ue_id);
+ void nr_rlc_manager_remove_ue(nr_rlc_ue_manager_t *m, int ue_id);
+ 

@@ -6,7 +6,7 @@
  {
 -  return assoc_ht_open_value(&ht, &name);
 +  if (strncmp(name, "RANLAB.", 7) == 0)
-+    return strstr(name, "Bytes") ? "bytes" : (strstr(name, "PrbSymbols") ? "prb_symbols" : "count");
++    return strstr(name, "Bytes") ? "bytes" : (strstr(name, "HolUs") ? "us" : (strstr(name, "PrbSymbols") ? "prb_symbols" : "count"));
 +  char *unit = assoc_ht_open_value(&ht, &name);
 +  return unit != NULL ? unit : "unknown";
  }
