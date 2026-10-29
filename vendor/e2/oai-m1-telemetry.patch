@@ -1,5 +1,5 @@
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
-index 7a96cb1f4a..801c8941a5 100644
+index 7a96cb1f4a..d07253514b 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 @@ -39,6 +39,7 @@ typedef struct {
@@ -19,7 +19,7 @@ index 7a96cb1f4a..801c8941a5 100644
  
    if (arr_ue_id->ue_id[ue_idx].type == GNB_UE_ID_E2SM) {
      ue_info.rrc_ue_id = *arr_ue_id->ue_id[ue_idx].gnb.ran_ue_id;  // rrc_ue_id
-@@ -299,7 +300,24 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
+@@ -299,7 +300,48 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
  
          // store NR_UE_info_t
          arr_ue_id.ue_info_list[arr_ue_id.sz] = ue;
@@ -36,6 +36,30 @@ index 7a96cb1f4a..801c8941a5 100644
 +        s->dl_retx_prbs = ue->mac_stats.dl.total_rbs_retx;
 +        s->ul_new_prbs = ue->mac_stats.ul.total_rbs;
 +        s->ul_retx_prbs = ue->mac_stats.ul.total_rbs_retx;
++        s->dl_grant_seen = ue->mac_stats.ranlab.dl_grant_seen;
++        s->ul_grant_seen = ue->mac_stats.ranlab.ul_grant_seen;
++        s->dl_last_mcs = ue->mac_stats.ranlab.dl_last_mcs;
++        s->ul_last_mcs = ue->mac_stats.ranlab.ul_last_mcs;
++        s->dl_last_mcs_table = ue->mac_stats.ranlab.dl_last_mcs_table;
++        s->ul_last_mcs_table = ue->mac_stats.ranlab.ul_last_mcs_table;
++        s->dl_new_prb_symbols = ue->mac_stats.ranlab.dl_new_prb_symbols;
++        s->dl_retx_prb_symbols = ue->mac_stats.ranlab.dl_retx_prb_symbols;
++        s->ul_new_prb_symbols = ue->mac_stats.ranlab.ul_new_prb_symbols;
++        s->ul_retx_prb_symbols = ue->mac_stats.ranlab.ul_retx_prb_symbols;
++        s->dl_new_tb_bytes = ue->mac_stats.ranlab.dl_new_tb_bytes;
++        s->dl_retx_tb_bytes = ue->mac_stats.ranlab.dl_retx_tb_bytes;
++        s->ul_new_tb_bytes = ue->mac_stats.ranlab.ul_new_tb_bytes;
++        s->ul_retx_tb_bytes = ue->mac_stats.ranlab.ul_retx_tb_bytes;
++        s->dl_feedback_success = ue->mac_stats.ranlab.dl_feedback_success;
++        s->dl_feedback_failure = ue->mac_stats.ranlab.dl_feedback_failure;
++        s->dl_feedback_timeout = ue->mac_stats.ranlab.dl_feedback_timeout;
++        s->dl_initial_success = ue->mac_stats.ranlab.dl_initial_success;
++        s->dl_initial_failure = ue->mac_stats.ranlab.dl_initial_failure;
++        s->ul_crc_pass = ue->mac_stats.ranlab.ul_crc_pass;
++        s->ul_crc_fail = ue->mac_stats.ranlab.ul_crc_fail;
++        s->ul_initial_pass = ue->mac_stats.ranlab.ul_initial_pass;
++        s->ul_initial_fail = ue->mac_stats.ranlab.ul_initial_fail;
++        s->ul_feedback_missing = ue->mac_stats.ranlab.ul_feedback_missing;
 +        s->dl_errors = ue->mac_stats.dl.errors;
 +        s->ul_errors = ue->mac_stats.ul.errors;
 +        for (size_t round = 0; round < 4; ++round) {
@@ -45,10 +69,33 @@ index 7a96cb1f4a..801c8941a5 100644
          arr_ue_id.sz++;
          break;
        }
-@@ -461,6 +479,24 @@ static const char* kpm_node_meas_gnb[] = {
+@@ -461,6 +503,47 @@ static const char* kpm_node_meas_gnb[] = {
  };
  
  static const char* kpm_meas_du[] = {
++  "RANLAB.DlLastMcs",
++  "RANLAB.UlLastMcs",
++  "RANLAB.DlLastMcsTable",
++  "RANLAB.UlLastMcsTable",
++  "RANLAB.DlNewPrbSymbols",
++  "RANLAB.DlRetxPrbSymbols",
++  "RANLAB.UlNewPrbSymbols",
++  "RANLAB.UlRetxPrbSymbols",
++  "RANLAB.DlNewTbBytes",
++  "RANLAB.DlRetxTbBytes",
++  "RANLAB.UlNewTbBytes",
++  "RANLAB.UlRetxTbBytes",
++  "RANLAB.DlFeedbackSuccess",
++  "RANLAB.DlFeedbackFailure",
++  "RANLAB.DlFeedbackTimeout",
++  "RANLAB.DlInitialSuccess",
++  "RANLAB.DlInitialFailure",
++  "RANLAB.UlCrcPass",
++  "RANLAB.UlCrcFail",
++  "RANLAB.UlInitialPass",
++  "RANLAB.UlInitialFail",
++  "RANLAB.UlFeedbackMissing",
++
 +  "RANLAB.DlQueueBytes",
 +  "RANLAB.UlBsrEstimateBytes",
 +  "RANLAB.UlScheduledBytes",
@@ -70,10 +117,33 @@ index 7a96cb1f4a..801c8941a5 100644
    "DRB.RlcSduDelayDl",
    "DRB.UEThpDl",
    "DRB.UEThpUl",
-@@ -470,6 +506,24 @@ static const char* kpm_meas_du[] = {
+@@ -470,6 +553,47 @@ static const char* kpm_meas_du[] = {
  };
  
  static const char* kpm_meas_gnb[] = {
++  "RANLAB.DlLastMcs",
++  "RANLAB.UlLastMcs",
++  "RANLAB.DlLastMcsTable",
++  "RANLAB.UlLastMcsTable",
++  "RANLAB.DlNewPrbSymbols",
++  "RANLAB.DlRetxPrbSymbols",
++  "RANLAB.UlNewPrbSymbols",
++  "RANLAB.UlRetxPrbSymbols",
++  "RANLAB.DlNewTbBytes",
++  "RANLAB.DlRetxTbBytes",
++  "RANLAB.UlNewTbBytes",
++  "RANLAB.UlRetxTbBytes",
++  "RANLAB.DlFeedbackSuccess",
++  "RANLAB.DlFeedbackFailure",
++  "RANLAB.DlFeedbackTimeout",
++  "RANLAB.DlInitialSuccess",
++  "RANLAB.DlInitialFailure",
++  "RANLAB.UlCrcPass",
++  "RANLAB.UlCrcFail",
++  "RANLAB.UlInitialPass",
++  "RANLAB.UlInitialFail",
++  "RANLAB.UlFeedbackMissing",
++
 +  "RANLAB.DlQueueBytes",
 +  "RANLAB.UlBsrEstimateBytes",
 +  "RANLAB.UlScheduledBytes",
@@ -96,10 +166,10 @@ index 7a96cb1f4a..801c8941a5 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..e830648a39 100644
+index 9c029d18bd..2267acb95f 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-@@ -386,7 +386,62 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +386,106 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  
@@ -121,6 +191,28 @@ index 9c029d18bd..e830648a39 100644
 +  } \
 +  return result; \
 +}
++RANLAB_MEAS(ranlab_DlLastMcs, dl_last_mcs, ue_info.ranlab.dl_grant_seen)
++RANLAB_MEAS(ranlab_UlLastMcs, ul_last_mcs, ue_info.ranlab.ul_grant_seen)
++RANLAB_MEAS(ranlab_DlLastMcsTable, dl_last_mcs_table, ue_info.ranlab.dl_grant_seen)
++RANLAB_MEAS(ranlab_UlLastMcsTable, ul_last_mcs_table, ue_info.ranlab.ul_grant_seen)
++RANLAB_MEAS(ranlab_DlNewPrbSymbols, dl_new_prb_symbols, true)
++RANLAB_MEAS(ranlab_DlRetxPrbSymbols, dl_retx_prb_symbols, true)
++RANLAB_MEAS(ranlab_UlNewPrbSymbols, ul_new_prb_symbols, true)
++RANLAB_MEAS(ranlab_UlRetxPrbSymbols, ul_retx_prb_symbols, true)
++RANLAB_MEAS(ranlab_DlNewTbBytes, dl_new_tb_bytes, true)
++RANLAB_MEAS(ranlab_DlRetxTbBytes, dl_retx_tb_bytes, true)
++RANLAB_MEAS(ranlab_UlNewTbBytes, ul_new_tb_bytes, true)
++RANLAB_MEAS(ranlab_UlRetxTbBytes, ul_retx_tb_bytes, true)
++RANLAB_MEAS(ranlab_DlFeedbackSuccess, dl_feedback_success, true)
++RANLAB_MEAS(ranlab_DlFeedbackFailure, dl_feedback_failure, true)
++RANLAB_MEAS(ranlab_DlFeedbackTimeout, dl_feedback_timeout, true)
++RANLAB_MEAS(ranlab_DlInitialSuccess, dl_initial_success, true)
++RANLAB_MEAS(ranlab_DlInitialFailure, dl_initial_failure, true)
++RANLAB_MEAS(ranlab_UlCrcPass, ul_crc_pass, true)
++RANLAB_MEAS(ranlab_UlCrcFail, ul_crc_fail, true)
++RANLAB_MEAS(ranlab_UlInitialPass, ul_initial_pass, true)
++RANLAB_MEAS(ranlab_UlInitialFail, ul_initial_fail, true)
++RANLAB_MEAS(ranlab_UlFeedbackMissing, ul_feedback_missing, true)
 +RANLAB_MEAS(ranlab_DlQueueBytes, dl_buffer_bytes, ue_info.ranlab.dl_buffer_valid)
 +RANLAB_MEAS(ranlab_UlBsrEstimateBytes, ul_buffer_bytes, ue_info.ranlab.ul_buffer_valid)
 +RANLAB_MEAS(ranlab_UlScheduledBytes, ul_scheduled_bytes, ue_info.ranlab.ul_buffer_valid)
@@ -141,6 +233,28 @@ index 9c029d18bd..e830648a39 100644
 +
  static kv_measure_t lst_measure[] = {
 +#if defined (NGRAN_GNB_DU)
++  {.key = "RANLAB.DlLastMcs", .value = ranlab_DlLastMcs },
++  {.key = "RANLAB.UlLastMcs", .value = ranlab_UlLastMcs },
++  {.key = "RANLAB.DlLastMcsTable", .value = ranlab_DlLastMcsTable },
++  {.key = "RANLAB.UlLastMcsTable", .value = ranlab_UlLastMcsTable },
++  {.key = "RANLAB.DlNewPrbSymbols", .value = ranlab_DlNewPrbSymbols },
++  {.key = "RANLAB.DlRetxPrbSymbols", .value = ranlab_DlRetxPrbSymbols },
++  {.key = "RANLAB.UlNewPrbSymbols", .value = ranlab_UlNewPrbSymbols },
++  {.key = "RANLAB.UlRetxPrbSymbols", .value = ranlab_UlRetxPrbSymbols },
++  {.key = "RANLAB.DlNewTbBytes", .value = ranlab_DlNewTbBytes },
++  {.key = "RANLAB.DlRetxTbBytes", .value = ranlab_DlRetxTbBytes },
++  {.key = "RANLAB.UlNewTbBytes", .value = ranlab_UlNewTbBytes },
++  {.key = "RANLAB.UlRetxTbBytes", .value = ranlab_UlRetxTbBytes },
++  {.key = "RANLAB.DlFeedbackSuccess", .value = ranlab_DlFeedbackSuccess },
++  {.key = "RANLAB.DlFeedbackFailure", .value = ranlab_DlFeedbackFailure },
++  {.key = "RANLAB.DlFeedbackTimeout", .value = ranlab_DlFeedbackTimeout },
++  {.key = "RANLAB.DlInitialSuccess", .value = ranlab_DlInitialSuccess },
++  {.key = "RANLAB.DlInitialFailure", .value = ranlab_DlInitialFailure },
++  {.key = "RANLAB.UlCrcPass", .value = ranlab_UlCrcPass },
++  {.key = "RANLAB.UlCrcFail", .value = ranlab_UlCrcFail },
++  {.key = "RANLAB.UlInitialPass", .value = ranlab_UlInitialPass },
++  {.key = "RANLAB.UlInitialFail", .value = ranlab_UlInitialFail },
++  {.key = "RANLAB.UlFeedbackMissing", .value = ranlab_UlFeedbackMissing },
 +  {.key = "RANLAB.DlQueueBytes", .value = ranlab_DlQueueBytes },
 +  {.key = "RANLAB.UlBsrEstimateBytes", .value = ranlab_UlBsrEstimateBytes },
 +  {.key = "RANLAB.UlScheduledBytes", .value = ranlab_UlScheduledBytes },
@@ -163,14 +277,16 @@ index 9c029d18bd..e830648a39 100644
    {.key = "DRB.PdcpSduVolumeUL", .value = fill_DRB_PdcpSduVolumeUL },
    {.key = "L1M.SS-RSRP",         .value = fill_L1M_SS_RSRP },
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-index 14d1975c4e..30d9ca273c 100644
+index 14d1975c4e..8659c464f0 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-@@ -12,6 +12,15 @@
+@@ -12,6 +12,17 @@
  #include "openair2/LAYER2/nr_rlc/nr_rlc_oai_api.h"
  
  typedef struct {
 +  bool valid, dl_buffer_valid, ul_buffer_valid;
++  bool dl_grant_seen, ul_grant_seen;
++  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
 +  uint32_t dl_buffer_bytes, ul_buffer_bytes, ul_scheduled_bytes;
 +  uint32_t dl_new_prbs, dl_retx_prbs, ul_new_prbs, ul_retx_prbs;
 +  uint32_t dl_rounds[4], ul_rounds[4];
@@ -183,7 +299,7 @@ index 14d1975c4e..30d9ca273c 100644
    NR_UE_info_t* ue;
  
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
-index 7589603ccb..319d499797 100644
+index 7589603ccb..bddb131ac9 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
 @@ -315,6 +315,7 @@ static uint32_t update_dlsch_buffer(frame_t frame, slot_t slot, NR_UE_info_t *UE
@@ -194,8 +310,47 @@ index 7589603ccb..319d499797 100644
  
    for (int i = 0; i < n; ++i) {
      logical_chan_id_t lcid = ch[i];
+@@ -1233,6 +1234,18 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac,
+   NR_pdsch_dmrs_t *dmrs_parms = &sched_pdsch->dmrs_parms;
+   NR_sched_pucch_t *pucch = sched_pdsch->pucch_allocation >= 0 ? &sched_ctrl->sched_pucch[sched_pdsch->pucch_allocation] : NULL;
+   UE->mac_stats.dl.rounds[harq->round]++;
++  ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
++  rs->dl_grant_seen = true;
++  rs->dl_last_mcs = sched_pdsch->mcs;
++  rs->dl_last_mcs_table = current_BWP->mcsTableIdx;
++  uint32_t prb_symbols = sched_pdsch->rbSize * sched_pdsch->tda_info.nrOfSymbols;
++  if (harq->round == 0) {
++    rs->dl_new_prb_symbols += prb_symbols;
++    rs->dl_new_tb_bytes += TBS;
++  } else {
++    rs->dl_retx_prb_symbols += prb_symbols;
++    rs->dl_retx_tb_bytes += TBS;
++  }
+   int tpc = nr_mac_get_tpc(&sched_ctrl->pucch_pc);
+   LOG_D(NR_MAC,
+         "%4d.%2d [DLSCH/PDSCH/PUCCH] RNTI %04x DCI L %d start %3d RBs %3d startSymbol %2d nb_symbol %2d dmrspos %x MCS %2d "
+diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c
+index 9e0ddcda30..11e2213bda 100644
+--- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c
++++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c
+@@ -370,6 +370,15 @@ static void handle_dl_harq(nr_cell_sched_t *cell, NR_UE_info_t * UE, int8_t harq
+ {
+   NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
+   NR_UE_harq_t *harq = &sched_ctrl->harq_processes[harq_pid];
++  ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
++  if (success) {
++    rs->dl_feedback_success++;
++    if (harq->round == 0) rs->dl_initial_success++;
++  } else {
++    rs->dl_feedback_failure++;
++    if (harq->round == 0) rs->dl_initial_failure++;
++    if (cell == NULL) rs->dl_feedback_timeout++;
++  }
+   harq->feedback_slot = -1;
+   harq->is_waiting = false;
+   if (success) {
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
-index fe68219ee9..a49677bb04 100644
+index fe68219ee9..26c0eeb25a 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 @@ -595,6 +595,7 @@ static int nr_process_mac_pdu(gNB_MAC_INST *nrmac,
@@ -214,8 +369,50 @@ index fe68219ee9..a49677bb04 100644
          sched_ctrl->estimated_ul_buffer = estimate_ul_buffer_long_bsr((NR_BSR_LONG *)ce_ptr);
          sched_ctrl->sched_ul_bytes = 0;
          LOG_D(NR_MAC, "LONG BSR at %4d.%2d, estim buf %d\n", frameP, slot, sched_ctrl->estimated_ul_buffer);
+@@ -687,6 +689,7 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
+       return;
+ 
+     remove_front_nr_list(&sched_ctrl->feedback_ul_harq);
++    UE->mac_stats.ranlab.ul_feedback_missing++;
+     sched_ctrl->ul_harq_processes[harq_pid].is_waiting = false;
+ 
+     if(sched_ctrl->ul_harq_processes[harq_pid].round >= cell->ul_bler.harq_round_max - 1) {
+@@ -700,6 +703,14 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
+   remove_front_nr_list(&sched_ctrl->feedback_ul_harq);
+   NR_UE_ul_harq_t *harq = &sched_ctrl->ul_harq_processes[harq_pid];
+   DevAssert(harq->is_waiting);
++  ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
++  if (!crc_status) {
++    rs->ul_crc_pass++;
++    if (harq->round == 0) rs->ul_initial_pass++;
++  } else {
++    rs->ul_crc_fail++;
++    if (harq->round == 0) rs->ul_initial_fail++;
++  }
+   harq->feedback_slot = -1;
+   harq->is_waiting = false;
+   if (!crc_status) {
+@@ -2428,6 +2439,18 @@ void post_process_ulsch(gNB_MAC_INST *nr_mac,
+   /* Statistics */
+   AssertFatal(cur_harq->round < cell->ul_bler.harq_round_max, "Indexing ulsch_rounds[%d] is out of bounds\n", cur_harq->round);
+   UE->mac_stats.ul.rounds[cur_harq->round]++;
++  ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
++  rs->ul_grant_seen = true;
++  rs->ul_last_mcs = sched_pusch->mcs;
++  rs->ul_last_mcs_table = current_BWP->mcs_table;
++  uint32_t prb_symbols = sched_pusch->rbSize * sched_pusch->tda_info.nrOfSymbols;
++  if (cur_harq->round == 0) {
++    rs->ul_new_prb_symbols += prb_symbols;
++    rs->ul_new_tb_bytes += sched_pusch->tb_size;
++  } else {
++    rs->ul_retx_prb_symbols += prb_symbols;
++    rs->ul_retx_tb_bytes += sched_pusch->tb_size;
++  }
+   if (cur_harq->round == 0) {
+     UE->mac_stats.ulsch_total_bytes_scheduled += sched_pusch->tb_size;
+     sched_ctrl->sched_ul_bytes += sched_pusch->tb_size;
 diff --git a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
-index f7054f746b..e84300fc26 100644
+index f7054f746b..d83b223ee2 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 +++ b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 @@ -668,6 +668,9 @@ typedef struct {
@@ -228,3 +425,17 @@ index f7054f746b..e84300fc26 100644
  
    /// PHR info: power headroom level (dB)
    int ph;
+@@ -758,7 +761,13 @@ typedef struct NR_mac_dir_stats {
+   frame_t last_goodput_frame;
+ } NR_mac_dir_stats_t;
+ 
++typedef struct {
++  bool dl_grant_seen, ul_grant_seen;
++  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
++} ranlab_decision_stats_t;
++
+ typedef struct NR_mac_stats {
++  ranlab_decision_stats_t ranlab;
+   NR_mac_dir_stats_t dl;
+   NR_mac_dir_stats_t ul;
+   uint32_t ulsch_DTX;

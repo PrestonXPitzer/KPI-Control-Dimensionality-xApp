@@ -13,6 +13,9 @@ class E2KpmTests(unittest.TestCase):
                "2026-10-18T15:00:00Z RANLAB.DlQueueBytes = 50 bytes\n"
                "2026-10-18T15:00:00Z RANLAB.UlBsrEstimateBytes = NO_VALUE\n"
                "2026-10-18T15:00:00Z RANLAB.DlNewPrbs = 4294967295 count\n"
+               "2026-10-18T15:00:00Z RANLAB.DlLastMcs = 14 count\n"
+               "2026-10-18T15:00:00Z RANLAB.DlNewPrbSymbols = 300 prb_symbols\n"
+               "2026-10-18T15:00:00Z RANLAB.DlInitialFailure = 1 count\n"
                "2026-10-18T15:00:00Z UE ID type = gNB, amf_ue_ngap_id = 2\n"
                "2026-10-18T15:00:00Z ran_ue_id = 2\n"
                "2026-10-18T15:00:00Z RANLAB.DlQueueBytes = 0 bytes\n"
@@ -22,6 +25,9 @@ class E2KpmTests(unittest.TestCase):
         self.assertEqual(first["dl_queue_bytes"], 50)
         self.assertIsNone(first["ul_bsr_estimate_bytes"])
         self.assertEqual(first["dl_new_prbs_total"], 4294967295)
+        self.assertEqual(first["dl_last_mcs"], 14)
+        self.assertEqual(first["dl_new_prb_symbols_total"], 300)
+        self.assertEqual(first["dl_initial_failure_total"], 1)
         self.assertEqual(second["dl_queue_bytes"], 0)
         self.assertEqual(second["dl_new_prbs_total"], 3)
 

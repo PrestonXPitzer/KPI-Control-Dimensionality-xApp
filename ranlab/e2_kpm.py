@@ -18,6 +18,24 @@ RESEARCH_MEASUREMENTS = {
     "RANLAB.UlRetxPrbs": "ul_retx_prbs_total",
     "RANLAB.DlErrors": "dl_errors_total",
     "RANLAB.UlErrors": "ul_errors_total",
+    "RANLAB.DlLastMcs": "dl_last_mcs",
+    "RANLAB.UlLastMcs": "ul_last_mcs",
+    "RANLAB.DlLastMcsTable": "dl_last_mcs_table",
+    "RANLAB.UlLastMcsTable": "ul_last_mcs_table",
+    **{f"RANLAB.{direction}{kind}PrbSymbols": f"{direction.lower()}_{kind.lower()}_prb_symbols_total"
+       for direction in ("Dl", "Ul") for kind in ("New", "Retx")},
+    **{f"RANLAB.{direction}{kind}TbBytes": f"{direction.lower()}_{kind.lower()}_tb_bytes_total"
+       for direction in ("Dl", "Ul") for kind in ("New", "Retx")},
+    "RANLAB.DlFeedbackSuccess": "dl_feedback_success_total",
+    "RANLAB.DlFeedbackFailure": "dl_feedback_failure_total",
+    "RANLAB.DlFeedbackTimeout": "dl_feedback_timeout_total",
+    "RANLAB.DlInitialSuccess": "dl_initial_success_total",
+    "RANLAB.DlInitialFailure": "dl_initial_failure_total",
+    "RANLAB.UlCrcPass": "ul_crc_pass_total",
+    "RANLAB.UlCrcFail": "ul_crc_fail_total",
+    "RANLAB.UlInitialPass": "ul_initial_pass_total",
+    "RANLAB.UlInitialFail": "ul_initial_fail_total",
+    "RANLAB.UlFeedbackMissing": "ul_feedback_missing_total",
     **{f"RANLAB.{direction}Round{index}": f"{direction.lower()}_round_{index}_total"
        for direction in ("Dl", "Ul") for index in range(4)},
 }
