@@ -76,10 +76,12 @@ class RanEnvironment:
         self.bridge = bridge
         self._socket_factory = socket_factory
         self._flattener = ObservationFlattener(ue_slots, feature_set)
+        self._flatteners = {(ue_slots, feature_set): self._flattener}
         self._closed = False
         self._episode_id = None
         self._trial_id = bridge.trial_id
         self._last_sequence = -1
+        self._last_interval_end_ns = None
         self._capabilities = None
 
     @classmethod
@@ -97,7 +99,7 @@ class RanEnvironment:
         return cls(bridge, ue_slots=section.get("ue_slots", 10),
                    feature_set=section.get("feature_set", "full"))
 
-    def _rpc(self, message):
+    def _rpc(self, message, *, timeout_s=None):
         if self._closed:
             raise EnvironmentError("environment is closed")
         request_id = str(uuid.uuid4())
@@ -105,7 +107,7 @@ class RanEnvironment:
                    "request_id": request_id, **message}
         try:
             with self._socket_factory((self.bridge.host, self.bridge.port), self.bridge.timeout_s) as sock:
-                sock.settimeout(self.bridge.timeout_s)
+                sock.settimeout(max(self.bridge.timeout_s, timeout_s or 0))
                 stream = sock.makefile("rwb")
                 stream.write((json.dumps(request, allow_nan=False) + "\n").encode())
                 stream.flush()
@@ -143,19 +145,26 @@ class RanEnvironment:
         self._episode_id = observation["episode_id"]
         self._trial_id = observation["trial_id"]
         self._last_sequence = observation["sequence_id"]
-        self._flattener.reset()
+        self._last_interval_end_ns = observation["interval_end_ns"]
+        for flattener in self._flatteners.values():
+            flattener.reset()
         return observation, response.get("info", {})
 
     def observe(self, timeout_s=5.0, fresh=True):
-        if not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or timeout_s <= 0:
+        if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or timeout_s <= 0:
             raise ValueError("timeout_s must be finite and positive")
+        if type(fresh) is not bool:
+            raise ValueError("fresh must be a boolean")
         response = self._rpc({"type": "observe", "timeout_s": float(timeout_s), "fresh": bool(fresh),
-                              "after_sequence_id": self._last_sequence})
+                              "after_sequence_id": self._last_sequence}, timeout_s=float(timeout_s) + 1)
         observation = _validate_observation(response.get("observation"))
         self._accept_identity(observation)
         if fresh and observation["sequence_id"] <= self._last_sequence:
             raise EnvironmentError("bridge returned a stale observation")
+        if observation["sequence_id"] < self._last_sequence:
+            raise EnvironmentError("bridge returned an out-of-order observation")
         self._last_sequence = observation["sequence_id"]
+        self._last_interval_end_ns = observation["interval_end_ns"]
         return observation
 
     def step(self, action, duration_ms=500):
@@ -174,7 +183,8 @@ class RanEnvironment:
             if capability.get("scope") != "cell" or capability.get("dynamic") is not True:
                 raise EnvironmentError(f"{field} is not advertised as a dynamic cell control")
         response = self._rpc({"type": "step", "action": applied, "duration_ms": duration_ms,
-                              "after_sequence_id": self._last_sequence})
+                              "after_sequence_id": self._last_sequence},
+                             timeout_s=duration_ms / 1000 + self.bridge.timeout_s)
         observation = _validate_observation(response.get("observation"))
         self._accept_identity(observation)
         if observation["sequence_id"] <= self._last_sequence:
@@ -192,6 +202,13 @@ class RanEnvironment:
                          "disconnected_ues", "episode_status", "timing_confidence"}
         if not required_info <= set(info):
             raise EnvironmentError("step response omitted lifecycle/timing fields")
+        if info["request_id"] != response["request_id"]:
+            raise EnvironmentError("bridge action request_id mismatch")
+        if (info["observation_start_ns"] != observation["interval_start_ns"] or
+                info["observation_end_ns"] != observation["interval_end_ns"]):
+            raise EnvironmentError("step timing metadata does not match observation")
+        if self._last_interval_end_ns is not None and observation["interval_start_ns"] < self._last_interval_end_ns:
+            raise EnvironmentError("step observation overlaps the previous observation")
         if info["action_status"] == "applied":
             if (info["e2_acknowledged"] is not True or
                     info["scheduler_application_confirmed"] is not True or
@@ -202,6 +219,7 @@ class RanEnvironment:
             if observation["interval_start_ns"] < info["effective_timestamp_ns"]:
                 raise EnvironmentError("returned observation overlaps the action-effective boundary")
         self._last_sequence = observation["sequence_id"]
+        self._last_interval_end_ns = observation["interval_end_ns"]
         return observation, info
 
     def iter_observations(self, timeout_s=5.0, stop_event=None):
@@ -210,10 +228,12 @@ class RanEnvironment:
             yield self.observe(timeout_s=timeout_s, fresh=True)
 
     def flatten_observation(self, obs, feature_set=None, ue_slots=None):
-        if feature_set is None and ue_slots is None:
-            return self._flattener.flatten(obs)
-        return ObservationFlattener(ue_slots or self._flattener.ue_slots,
-                                    feature_set or self._flattener.feature_set).flatten(obs)
+        slots = self._flattener.ue_slots if ue_slots is None else ue_slots
+        features = self._flattener.feature_set if feature_set is None else feature_set
+        key = (slots, features)
+        if key not in self._flatteners:
+            self._flatteners[key] = ObservationFlattener(slots, features)
+        return self._flatteners[key].flatten(obs)
 
     def _accept_identity(self, obs):
         if self._episode_id is not None and obs["episode_id"] != self._episode_id:
@@ -252,10 +272,19 @@ def _validate_observation(obs):
         raise EnvironmentError("observation timestamp precedes its interval end")
     if not isinstance(obs["ues"], list) or not isinstance(obs["cell"], dict):
         raise EnvironmentError("observation cell/ues have invalid types")
+    if not all(isinstance(obs[key], dict) for key in ("channel_state", "traffic_state")):
+        raise EnvironmentError("observation channel/traffic state must be mappings")
+    if not all(isinstance(obs[key], str) and obs[key] for key in ("episode_id", "trial_id")):
+        raise EnvironmentError("observation episode/trial IDs must be nonempty strings")
+    identities = set()
     for ue in obs["ues"]:
-        identity = ue.get("ue", {}).get("logical_id") if isinstance(ue, dict) else None
+        ue_identity = ue.get("ue") if isinstance(ue, dict) else None
+        identity = ue_identity.get("logical_id") if isinstance(ue_identity, dict) else None
         if not isinstance(identity, str) or not identity:
             raise EnvironmentError("each UE record needs an episode-stable logical_id")
+        if identity in identities:
+            raise EnvironmentError("observation contains duplicate UE identities")
+        identities.add(identity)
     if not isinstance(obs["validity"], dict):
         raise EnvironmentError("observation.validity must be a mapping")
     return obs

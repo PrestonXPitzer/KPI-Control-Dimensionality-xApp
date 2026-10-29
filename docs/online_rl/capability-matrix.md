@@ -4,7 +4,7 @@ Status describes code and evidence currently in this repository. Unit fixtures a
 
 | Capability | Status | Evidence / limitation |
 |---|---|---|
-| Reproducible static RFsim trials | Implemented; historical live validation | `ranlab/runner.py`, pinned configuration/images, `VALIDATION.md`; Docker is unavailable in this session for a fresh rerun. |
+| Reproducible static RFsim trials | Implemented; historical live validation | `ranlab/runner.py`, pinned configuration/images, `VALIDATION.md`; no fresh live trial has been verified in this session. |
 | Multi-UE configuration and traffic orchestration | Implemented | UE services and per-UE rate configuration; existing artifacts include multi-UE stress runs. Stability depends on load/channel and host; six-way UL traffic has documented limitations. |
 | gNB periodic MAC log parsing | Implemented and unit-tested | `ranlab/metrics.py`; counters and available fields only, not queue/HOL or slot-level decisions. |
 | FlexRIC KPM subscription and log parsing | Implemented in patched image workflow; parser unit-tested | `scripts/build-e2-images.sh`, `ranlab/e2_kpm.py`; current repository has no live E2 capture to verify now. |
@@ -18,5 +18,5 @@ Status describes code and evidence currently in this repository. Unit fixtures a
 | P0 queue, grant, HARQ-feedback and delay telemetry | Unavailable | Current logs/KPM do not expose those semantics. |
 | Three scenario categories | Partially implemented | `examples/baseline.yaml`, `examples/awgn-hard.yaml` / `examples/e2-6ue-kpm.yaml`, and heterogeneous-rate configs exist. Not yet unified under episode manifests. |
 | Declarative bridge client example | Implemented as config/protocol example | `examples/online-controller.yaml`; cannot attach until the FlexRIC bridge listener is added. |
-| Full live six/ten-UE online-control validation | Unavailable in current environment | Docker daemon permission denied; no live Python bridge exists in code. |
+| Full live six/ten-UE online-control validation | Not demonstrated | Docker is reachable, but the live Python bridge is absent and an end-to-end episode has not been verified. |
 

@@ -68,3 +68,11 @@ KPM receive callback on Python; action requests and logging should use bounded
 queues and worker context. The present xApp patch has neither this listener
 nor an on-demand action queue. Thus protocol/client unit tests do not imply
 live interoperability until the C bridge is implemented and rebuilt.
+
+The Python client also rejects duplicate logical UE IDs, out-of-order reports,
+step windows overlapping the preceding observation, and step timing metadata
+that disagrees with the returned observation. Its feature flattener retains a
+separate episode-local slot map for each `(ue_slots, feature_set)` combination;
+callers should use the same combination throughout an episode. Reset clears
+all of those maps. These checks cannot prove that a bridge's timestamps or
+identity mapping reflect the actual scheduler.

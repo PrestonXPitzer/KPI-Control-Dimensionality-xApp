@@ -13,8 +13,8 @@ ACTION = {"dl_max_mcs": 12, "ul_max_mcs": 13,
 
 def observation(sequence=1):
     return {"schema_version": 1, "episode_id": "ep-1", "trial_id": "trial-1",
-            "sequence_id": sequence, "timestamp_ns": 120 + sequence,
-            "interval_start_ns": 50 + sequence, "interval_end_ns": 90 + sequence,
+            "sequence_id": sequence, "timestamp_ns": 100 * sequence + 90,
+            "interval_start_ns": 100 * sequence + 50, "interval_end_ns": 100 * sequence + 90,
             "cell": {"scheduler": {"active_ues": 1}},
             "ues": [{"ue": {"logical_id": "ue-a", "rnti": "1234"}}],
             "channel_state": {}, "traffic_state": {}, "validity": {}}
@@ -41,7 +41,8 @@ def response_for(request):
                                 "e2_acknowledged": True, "scheduler_application_confirmed": True,
                                 "request_id": request["request_id"],
                                 "decision_timestamp_ns": 30, "effective_timestamp_ns": 40,
-                                "observation_start_ns": 52, "observation_end_ns": 92,
+                                "observation_start_ns": 100 * (request["after_sequence_id"] + 1) + 50,
+                                "observation_end_ns": 100 * (request["after_sequence_id"] + 1) + 90,
                                 "observation_age_ms": 0, "missing_metrics": [],
                                 "disconnected_ues": [], "episode_status": "running",
                                 "timing_confidence": "unknown"}}
@@ -130,6 +131,39 @@ class EnvironmentTests(unittest.TestCase):
                 _validate_observation({**bad, "ues": [{"ue": {"logical_id": ""}}]})
         finally:
             env.close()
+
+    def test_explicit_flatten_options_keep_slots_after_departure(self):
+        env = self.make_env()
+        first = observation()
+        first["ues"] = [{"ue": {"logical_id": "a"}, "dl": {"mcs": 4}},
+                        {"ue": {"logical_id": "b"}, "dl": {"mcs": 8}}]
+        env.flatten_observation(first, feature_set="ue", ue_slots=2)
+        second = {**first, "ues": [first["ues"][1]]}
+        values, mask, names = env.flatten_observation(second, feature_set="ue", ue_slots=2)
+        self.assertFalse(mask[names.index("ue_slot_0.dl.mcs")])
+        self.assertEqual(values[names.index("ue_slot_1.dl.mcs")], 8)
+
+    def test_duplicate_ue_identity_is_rejected(self):
+        from ranlab.environment import _validate_observation
+        obs = observation()
+        obs["ues"].append(obs["ues"][0])
+        with self.assertRaises(EnvironmentError):
+            _validate_observation(obs)
+
+    def test_step_rejects_overlap_and_inconsistent_timing(self):
+        from unittest.mock import patch
+        env = self.make_env()
+        env.reset()
+        real = response_for
+        def bad_response(request):
+            result = real(request)
+            if request["type"] == "step":
+                result["observation"]["interval_start_ns"] = 180
+                result["info"]["observation_start_ns"] = 180
+            return result
+        with patch(__name__ + ".response_for", side_effect=bad_response):
+            with self.assertRaisesRegex(EnvironmentError, "overlaps"):
+                env.step(ACTION)
 
 
 if __name__ == "__main__":

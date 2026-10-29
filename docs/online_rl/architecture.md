@@ -48,7 +48,7 @@ The current E2 xApp reads a complete action schedule from a file. It discovers t
 
 Not currently exposed: RLC queue bytes/HOL age and arrival rates; BSR value and age; scheduled-but-undelivered bytes; actual DL/UL PRB-symbol allocations, grants, transport-block size distributions, eligibility/starvation counts; ACK/NACK/DTX and CRC outcome denominators; HARQ round distributions and retransmission resource cost; RLC SDU delay and quantiles; measured UL SINR, CSI/CQI and report age; cell scheduling-opportunity denominators; and a stable live UE identity map. Traffic offered rate is known from experiment configuration, not a gNB observation. The RFsim AWGN configuration is not an instantaneous measured SINR.
 
-E2 service model and xApp changes are patch artifacts applied during image construction; the checkout at `../openairinterface5g` is a separate upstream working tree and does not contain the Ranlab patch set. The normal harness root is not a Git checkout in this environment. Docker access is denied to the current process, so a fresh E2 build or live episode cannot be verified here.
+E2 service model and xApp changes are patch artifacts applied during image construction; the checkout at `../openairinterface5g` is a separate upstream working tree and does not contain the Ranlab patch set. On 2026-10-29 Docker Desktop was reachable and `ranlab doctor` passed, but its daemon had no images or containers; a successful doctor check alone does not establish a working deployment or live E2 episode.
 
 ## Implementation plan and feasibility
 
