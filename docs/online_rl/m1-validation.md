@@ -26,7 +26,8 @@ attachment and checked each UE's data path before starting the next one.
 
 This validates only the measured subset under one traffic and channel setup.
 M1 is **not complete**: among other gaps, the source lacks detailed MCS
-distributions, distinct DL ACK/NACK/DTX counts, several HARQ and arrival
+distributions, and the newly added distinct DL ACK/NACK/DTX counters are not
+yet live validated. Several HARQ and arrival
 semantics, percentile delay, and independent bearer lifecycle/reset tracking.
 UL traffic and impaired-link feedback need controlled live validation. The
 Python online bridge and M2 controls are separate, still-unfinished work.

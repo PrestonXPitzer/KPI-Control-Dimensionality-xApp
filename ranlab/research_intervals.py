@@ -8,6 +8,7 @@ COUNTERS = (
     "dl_new_prb_symbols_total", "dl_retx_prb_symbols_total", "ul_new_prb_symbols_total", "ul_retx_prb_symbols_total",
     "dl_new_tb_bytes_total", "dl_retx_tb_bytes_total", "ul_new_tb_bytes_total", "ul_retx_tb_bytes_total",
     "dl_feedback_success_total", "dl_feedback_failure_total", "dl_feedback_timeout_total",
+    "dl_ack_total", "dl_nack_total", "dl_dtx_total", "dl_feedback_unreliable_total",
     "dl_initial_success_total", "dl_initial_failure_total", "ul_crc_pass_total", "ul_crc_fail_total",
     "ul_initial_pass_total", "ul_initial_fail_total", "ul_feedback_missing_total",
     "dl_errors_total", "ul_errors_total", "dl_rlc_arrival_bytes_total", "dl_rlc_delivered_bytes_total",
