@@ -17,10 +17,11 @@
 
 ## Confirmed telemetry and semantics
 
-The pending `vendor/e2/oai-m1-telemetry.patch` adds private `RANLAB.*` KPM
+The `vendor/e2/oai-m1-telemetry.patch` adds private `RANLAB.*` KPM
 measurements using bounded per-UE snapshots taken under the MAC scheduler
 lock. `vendor/e2/flexric-m1-telemetry.patch` handles missing values and
-unsigned counters in the monitor. The parser preserves these fields in
+unsigned counters in the monitor and indexes records by cumulative label
+count, including for multi-label distributions. The parser preserves these fields in
 `e2.research`. The patches have been built and selected DL fields have been
 observed in a six-UE traffic trial; the scope of that evidence is in
 `m1-validation.md`. Field semantics and reset limitations are in `schema-v2.md`.

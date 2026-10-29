@@ -41,3 +41,18 @@
    free(name_str);
  }
  
+@@ -207,11 +213,13 @@
+   for (size_t j = 0; j < msg_frm_1->meas_data_lst_len; j++) {
+     meas_data_lst_t const data_item = msg_frm_1->meas_data_lst[j];
+ 
++    size_t record_index = 0;
+     for (size_t i = 0; i < msg_frm_1->meas_info_lst_len; i++) {
+       const meas_info_format_1_lst_t info_item = msg_frm_1->meas_info_lst[i];
+       for (size_t z = 0; z < info_item.label_info_lst_len; z++) {
+         const label_info_lst_t label_info = info_item.label_info_lst[z];
+-        const meas_record_lst_t record_item = data_item.meas_record_lst[i + z];
++        assert(record_index < data_item.meas_record_len);
++        const meas_record_lst_t record_item = data_item.meas_record_lst[record_index++];
+ 
+         match_meas_type[info_item.meas_type.type](info_item.meas_type, label_info, record_item);
+ 
