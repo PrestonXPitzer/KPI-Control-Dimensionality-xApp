@@ -1,5 +1,5 @@
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
-index 7a96cb1f4a..909ce29919 100644
+index 7a96cb1f4a..08c0ff38a0 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 @@ -38,7 +38,7 @@ typedef struct {
@@ -53,7 +53,7 @@ index 7a96cb1f4a..909ce29919 100644
    return ue_info;
  }
  
-@@ -297,9 +315,50 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
+@@ -297,9 +315,54 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
            arr_ue_id.ue_id[arr_ue_id.sz] = fill_ue_id_data[ngran_gNB](&rrc_ue_context->ue_context, 0, 0);
          }
  
@@ -74,6 +74,10 @@ index 7a96cb1f4a..909ce29919 100644
 +        s->dl_retx_prbs = ue->mac_stats.dl.total_rbs_retx;
 +        s->ul_new_prbs = ue->mac_stats.ul.total_rbs;
 +        s->ul_retx_prbs = ue->mac_stats.ul.total_rbs_retx;
++        s->dl_opportunities = ue->mac_stats.ranlab.dl_opportunities;
++        s->dl_eligible = ue->mac_stats.ranlab.dl_eligible;
++        s->ul_opportunities = ue->mac_stats.ranlab.ul_opportunities;
++        s->ul_eligible = ue->mac_stats.ranlab.ul_eligible;
 +        s->dl_grant_seen = ue->mac_stats.ranlab.dl_grant_seen;
 +        s->ul_grant_seen = ue->mac_stats.ranlab.ul_grant_seen;
 +        s->dl_last_mcs = ue->mac_stats.ranlab.dl_last_mcs;
@@ -107,10 +111,15 @@ index 7a96cb1f4a..909ce29919 100644
          arr_ue_id.sz++;
          break;
        }
-@@ -461,6 +520,54 @@ static const char* kpm_node_meas_gnb[] = {
+@@ -461,6 +524,59 @@ static const char* kpm_node_meas_gnb[] = {
  };
  
  static const char* kpm_meas_du[] = {
++  "RANLAB.DlOpportunities",
++  "RANLAB.DlEligible",
++  "RANLAB.UlOpportunities",
++  "RANLAB.UlEligible",
++
 +  "RANLAB.Rnti",
 +  "RANLAB.UeGeneration",
 +  "RANLAB.DlRlcHolUs",
@@ -162,10 +171,15 @@ index 7a96cb1f4a..909ce29919 100644
    "DRB.RlcSduDelayDl",
    "DRB.UEThpDl",
    "DRB.UEThpUl",
-@@ -470,6 +577,54 @@ static const char* kpm_meas_du[] = {
+@@ -470,6 +586,59 @@ static const char* kpm_meas_du[] = {
  };
  
  static const char* kpm_meas_gnb[] = {
++  "RANLAB.DlOpportunities",
++  "RANLAB.DlEligible",
++  "RANLAB.UlOpportunities",
++  "RANLAB.UlEligible",
++
 +  "RANLAB.Rnti",
 +  "RANLAB.UeGeneration",
 +  "RANLAB.DlRlcHolUs",
@@ -218,7 +232,7 @@ index 7a96cb1f4a..909ce29919 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..4d7c97af28 100644
+index 9c029d18bd..39c1522a3f 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 @@ -196,21 +196,6 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
@@ -311,7 +325,7 @@ index 9c029d18bd..4d7c97af28 100644
  
    return meas_record;
  }
-@@ -386,7 +384,118 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +384,126 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  
@@ -333,6 +347,10 @@ index 9c029d18bd..4d7c97af28 100644
 +  } \
 +  return result; \
 +}
++RANLAB_MEAS(ranlab_DlOpportunities, dl_opportunities, true)
++RANLAB_MEAS(ranlab_DlEligible, dl_eligible, true)
++RANLAB_MEAS(ranlab_UlOpportunities, ul_opportunities, true)
++RANLAB_MEAS(ranlab_UlEligible, ul_eligible, true)
 +RANLAB_MEAS(ranlab_Rnti, rnti, true)
 +RANLAB_MEAS(ranlab_UeGeneration, generation, true)
 +RANLAB_MEAS(ranlab_DlRlcHolUs, rlc.txsdu_wt_us, ue_info.ranlab.rlc_valid && ue_info.ranlab.rlc.txsdu_wt_valid)
@@ -381,6 +399,10 @@ index 9c029d18bd..4d7c97af28 100644
 +
  static kv_measure_t lst_measure[] = {
 +#if defined (NGRAN_GNB_DU)
++  {.key = "RANLAB.DlOpportunities", .value = ranlab_DlOpportunities },
++  {.key = "RANLAB.DlEligible", .value = ranlab_DlEligible },
++  {.key = "RANLAB.UlOpportunities", .value = ranlab_UlOpportunities },
++  {.key = "RANLAB.UlEligible", .value = ranlab_UlEligible },
 +  {.key = "RANLAB.Rnti", .value = ranlab_Rnti },
 +  {.key = "RANLAB.UeGeneration", .value = ranlab_UeGeneration },
 +  {.key = "RANLAB.DlRlcHolUs", .value = ranlab_DlRlcHolUs },
@@ -431,15 +453,16 @@ index 9c029d18bd..4d7c97af28 100644
    {.key = "DRB.PdcpSduVolumeUL", .value = fill_DRB_PdcpSduVolumeUL },
    {.key = "L1M.SS-RSRP",         .value = fill_L1M_SS_RSRP },
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-index 14d1975c4e..b59189e324 100644
+index 14d1975c4e..f464b77059 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-@@ -12,8 +12,21 @@
+@@ -12,8 +12,22 @@
  #include "openair2/LAYER2/nr_rlc/nr_rlc_oai_api.h"
  
  typedef struct {
 +  bool valid, dl_buffer_valid, ul_buffer_valid;
 +  bool dl_grant_seen, ul_grant_seen;
++  uint32_t dl_opportunities, dl_eligible, ul_opportunities, ul_eligible;
 +  bool rlc_valid;
 +  uint32_t rnti, generation;
 +  nr_rlc_statistics_t rlc;
@@ -458,7 +481,7 @@ index 14d1975c4e..b59189e324 100644
  } cudu_ue_info_pair_t;
  
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
-index 7589603ccb..bddb131ac9 100644
+index 7589603ccb..e52add8a74 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
 @@ -315,6 +315,7 @@ static uint32_t update_dlsch_buffer(frame_t frame, slot_t slot, NR_UE_info_t *UE
@@ -469,7 +492,31 @@ index 7589603ccb..bddb131ac9 100644
  
    for (int i = 0; i < n; ++i) {
      logical_chan_id_t lcid = ch[i];
-@@ -1233,6 +1234,18 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac,
+@@ -455,6 +456,7 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
+ 
+     if (!nr_mac_ue_is_active(UE))
+       continue;
++    UE->mac_stats.ranlab.dl_opportunities++;
+ 
+     NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
+     NR_UE_DL_BWP_t *current_BWP = &UE->current_DL_BWP;
+@@ -495,6 +497,7 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
+     if (harq_pid >= 0) {
+       /* retransmission candidate */
+       const NR_UE_harq_t *harq = &sched_ctrl->harq_processes[harq_pid];
++      UE->mac_stats.ranlab.dl_eligible++;
+       candidates[n++] = (nr_dl_candidate_t){
+           /* identity / scheduling state */
+           .UE = UE,
+@@ -537,6 +540,7 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
+       /* Update BLER stats; MCS adaptation is done by dl_mcs_select for all candidates. */
+       bool bler_updated = update_bler_stats(bo, stats, &sched_ctrl->dl_bler_stats, frame);
+ 
++      UE->mac_stats.ranlab.dl_eligible++;
+       candidates[n++] = (nr_dl_candidate_t){
+           /* identity / scheduling state */
+           .UE = UE,
+@@ -1233,6 +1237,18 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac,
    NR_pdsch_dmrs_t *dmrs_parms = &sched_pdsch->dmrs_parms;
    NR_sched_pucch_t *pucch = sched_pdsch->pucch_allocation >= 0 ? &sched_ctrl->sched_pucch[sched_pdsch->pucch_allocation] : NULL;
    UE->mac_stats.dl.rounds[harq->round]++;
@@ -522,7 +569,7 @@ index 9e0ddcda30..11e2213bda 100644
    harq->is_waiting = false;
    if (success) {
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
-index fe68219ee9..26c0eeb25a 100644
+index fe68219ee9..b22aa18c03 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 @@ -595,6 +595,7 @@ static int nr_process_mac_pdu(gNB_MAC_INST *nrmac,
@@ -583,8 +630,32 @@ index fe68219ee9..26c0eeb25a 100644
    if (cur_harq->round == 0) {
      UE->mac_stats.ulsch_total_bytes_scheduled += sched_pusch->tb_size;
      sched_ctrl->sched_ul_bytes += sched_pusch->tb_size;
+@@ -2654,6 +2677,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+     NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
+     if (!nr_mac_ue_is_active(UE))
+       continue;
++    UE->mac_stats.ranlab.ul_opportunities++;
+ 
+     LOG_D(NR_MAC, "collect_ul_candidates: preparing UL scheduling for UE %04x\n", UE->rnti);
+     NR_UE_UL_BWP_t *current_BWP = &UE->current_UL_BWP;
+@@ -2710,6 +2734,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+       cand.retx_rbSize = retInfo->rbSize;
+       cand.current_mcs = retInfo->mcs;
+       cand.bler = sched_ctrl->ul_bler_stats.bler;
++      UE->mac_stats.ranlab.ul_eligible++;
+       candidates[numUE++] = cand;
+       continue;
+     }
+@@ -2768,6 +2793,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+           cand.sched_long_inactivity,
+           cand.sched_srs);
+ 
++    UE->mac_stats.ranlab.ul_eligible++;
+     candidates[numUE++] = cand;
+   }
+ 
 diff --git a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
-index f7054f746b..d04ec468c2 100644
+index f7054f746b..1b52dcebc6 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 +++ b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 @@ -668,6 +668,9 @@ typedef struct {
@@ -597,12 +668,13 @@ index f7054f746b..d04ec468c2 100644
  
    /// PHR info: power headroom level (dB)
    int ph;
-@@ -758,7 +761,13 @@ typedef struct NR_mac_dir_stats {
+@@ -758,7 +761,14 @@ typedef struct NR_mac_dir_stats {
    frame_t last_goodput_frame;
  } NR_mac_dir_stats_t;
  
 +typedef struct {
 +  bool dl_grant_seen, ul_grant_seen;
++  uint32_t dl_opportunities, dl_eligible, ul_opportunities, ul_eligible;
 +  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
 +} ranlab_decision_stats_t;
 +
@@ -611,7 +683,7 @@ index f7054f746b..d04ec468c2 100644
    NR_mac_dir_stats_t dl;
    NR_mac_dir_stats_t ul;
    uint32_t ulsch_DTX;
-@@ -827,6 +836,7 @@ typedef struct {
+@@ -827,6 +837,7 @@ typedef struct {
  
  /*! \brief UE list used by gNB to order UEs/CC for scheduling*/
  typedef struct NR_UE_info {

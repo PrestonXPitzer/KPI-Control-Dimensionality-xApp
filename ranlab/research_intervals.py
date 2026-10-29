@@ -3,6 +3,7 @@ from datetime import datetime
 
 
 COUNTERS = (
+    "dl_opportunities_total", "dl_eligible_total", "ul_opportunities_total", "ul_eligible_total",
     "dl_new_prbs_total", "dl_retx_prbs_total", "ul_new_prbs_total", "ul_retx_prbs_total",
     "dl_new_prb_symbols_total", "dl_retx_prb_symbols_total", "ul_new_prb_symbols_total", "ul_retx_prb_symbols_total",
     "dl_new_tb_bytes_total", "dl_retx_tb_bytes_total", "ul_new_tb_bytes_total", "ul_retx_tb_bytes_total",
@@ -36,6 +37,7 @@ class ResearchIntervalTracker:
                   "duration_s": None, "status": "missing_identity",
                   "counter_deltas": {name.removesuffix("_total"): None for name in COUNTERS},
                   "queue_changes_bytes": {name: None for name in GAUGES},
+                  "eligible_not_scheduled": {"dl": None, "ul": None},
                   "resolved_initial_failure_ratio": {"dl": None, "ul": None}}
         if any(type(value) is not int for value in (ue_id, rnti, generation)):
             return result
@@ -73,4 +75,9 @@ class ResearchIntervalTracker:
             a, b = result["counter_deltas"][success], result["counter_deltas"][failure]
             if a is not None and b is not None and a + b > 0:
                 result["resolved_initial_failure_ratio"][direction] = b / (a + b)
+        for direction in ("dl", "ul"):
+            eligible = result["counter_deltas"][f"{direction}_eligible"]
+            grants = [result["counter_deltas"][f"{direction}_round_{i}"] for i in range(4)]
+            if eligible is not None and all(value is not None for value in grants) and sum(grants) <= eligible:
+                result["eligible_not_scheduled"][direction] = eligible - sum(grants)
         return result

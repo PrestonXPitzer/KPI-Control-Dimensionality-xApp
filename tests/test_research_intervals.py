@@ -40,3 +40,14 @@ class ResearchIntervalTests(unittest.TestCase):
         no_id = record(2, generation=None)
         self.assertEqual(tracker.add(no_id)["status"], "missing_identity")
         self.assertEqual(tracker.add(record(3))["status"], "baseline")
+
+    def test_eligible_but_not_scheduled_requires_complete_consistent_counts(self):
+        tracker = ResearchIntervalTracker()
+        before = {"dl_eligible_total": 10, **{f"dl_round_{i}_total": 0 for i in range(4)}}
+        after = {"dl_eligible_total": 15, "dl_round_0_total": 2,
+                 "dl_round_1_total": 1, "dl_round_2_total": 0, "dl_round_3_total": 0}
+        tracker.add(record(1, **before))
+        result = tracker.add(record(2, **after))
+        self.assertEqual(result["eligible_not_scheduled"]["dl"], 2)
+        bad = {**after, "dl_eligible_total": 16, "dl_round_0_total": 4}
+        self.assertIsNone(tracker.add(record(3, **bad))["eligible_not_scheduled"]["dl"])

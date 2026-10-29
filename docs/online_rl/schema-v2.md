@@ -70,6 +70,7 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | `e2.research.{dl,ul}_round_0_total` through `_round_3_total` | Private Ranlab KPM; MAC grant round counters | Cumulative grants, modulo 2^32 | Counts scheduling attempts by round, not feedback outcomes or completed transport blocks. Reset on UE context replacement; in-flight processes remain unresolved. |
 | `e2.research.{dl,ul}_errors_total` | Private Ranlab KPM; MAC error counters | Cumulative counts, modulo 2^32 | OAI scheduler error counters; do not treat as a complete initial-BLER denominator. Reset on UE context replacement. |
 | `e2.research.{dl,ul}_last_mcs`, `_last_mcs_table` | Private Ranlab KPM; MAC grant dispatch | Latest dispatched MCS index and OAI table index | Null before the first grant in that direction. A sampled last grant, not an interval distribution or a configured cap. |
+| `e2.research.{dl,ul}_opportunities_total`, `_eligible_total` | Private Ranlab KPM; candidate collection | Cumulative per-UE scheduler pipeline visits and candidates, modulo 2^32 | Opportunities count active UEs visited by the direction's candidate collector, not every physical slot. Eligible counts UEs admitted as candidates, including retransmissions and UL default grants; the scheduler may return before collection. |
 | `e2.research.{dl,ul}_{new,retx}_prb_symbols_total` | Private Ranlab KPM; MAC grant dispatch | Cumulative PRB-symbols modulo 2^32 | Allocated RB count times scheduled data symbols, separated by HARQ round zero versus later rounds; includes symbols used for DMRS. |
 | `e2.research.{dl,ul}_{new,retx}_tb_bytes_total` | Private Ranlab KPM; MAC grant dispatch | Cumulative transport-block bytes modulo 2^32 | Scheduled TB size, including padding and MAC overhead; retransmissions are counted again. Not delivered payload. |
 | `e2.research.dl_feedback_success_total`, `dl_feedback_failure_total`, `dl_feedback_timeout_total` | Private Ranlab KPM; DL HARQ handler | Cumulative resolved feedback events modulo 2^32 | Failure includes NACK, unreliable feedback and missing feedback; timeout is the subset advanced by the missing-feedback path. Pending processes are not counted as successes. |
@@ -101,6 +102,9 @@ wall-clock timestamps, not scheduler boundaries. Bearer reset without a MAC
 generation change can still be ambiguous when a counter increases past its
 previous value; do not treat these derived RLC deltas as proven across bearer
 reestablishment. Untimestamped log lines cannot establish an interval.
+`eligible_not_scheduled` subtracts all four grant-round deltas from candidate
+count when all inputs are present and consistent; it is a pipeline-candidate
+measure, not a count of every physically possible scheduling slot.
 
 ## Cell record fields
 

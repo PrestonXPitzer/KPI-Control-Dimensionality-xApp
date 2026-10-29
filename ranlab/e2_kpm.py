@@ -12,6 +12,10 @@ CONTROL_KV = re.compile(r"([A-Za-z0-9_.+-]+)=([^\s]+)")
 RESEARCH_MEASUREMENTS = {
     "RANLAB.Rnti": "rnti",
     "RANLAB.UeGeneration": "ue_generation",
+    "RANLAB.DlOpportunities": "dl_opportunities_total",
+    "RANLAB.DlEligible": "dl_eligible_total",
+    "RANLAB.UlOpportunities": "ul_opportunities_total",
+    "RANLAB.UlEligible": "ul_eligible_total",
     "RANLAB.DlRlcHolUs": "dl_rlc_hol_us",
     "RANLAB.DlRlcBufferBytes": "dl_rlc_buffer_bytes",
     "RANLAB.DlRlcArrivalBytes": "dl_rlc_arrival_bytes_total",
