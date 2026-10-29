@@ -1,0 +1,23 @@
+# Six attached UEs with heterogeneous DL UDP loads, for telemetry validation.
+# The fixed RFsim channel and offered rates are configuration, not PHY measurements.
+e2:
+  enabled: true
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+scenario:
+  ue_count: 6
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 0
+    per_ue_offered_rate_mbps: [2, 4, 5, 6, 8, 8]
+    packet_size_bytes: 512
+  ul:
+    enabled: false
+    offered_rate_mbps: 0
+  warmup_seconds: 5
+  measurement_seconds: 30
