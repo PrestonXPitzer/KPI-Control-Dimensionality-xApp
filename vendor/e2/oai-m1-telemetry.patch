@@ -1,5 +1,5 @@
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
-index 7a96cb1f4a..a7f478f87e 100644
+index 7a96cb1f4a..5d0f01c82b 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 @@ -2,6 +2,7 @@
@@ -153,10 +153,23 @@ index 7a96cb1f4a..a7f478f87e 100644
          arr_ue_id.sz++;
          break;
        }
-@@ -461,6 +552,132 @@ static const char* kpm_node_meas_gnb[] = {
+@@ -461,6 +552,145 @@ static const char* kpm_node_meas_gnb[] = {
  };
  
  static const char* kpm_meas_du[] = {
++  "RANLAB.DlRlcDelayBin00",
++  "RANLAB.DlRlcDelayBin01",
++  "RANLAB.DlRlcDelayBin02",
++  "RANLAB.DlRlcDelayBin03",
++  "RANLAB.DlRlcDelayBin04",
++  "RANLAB.DlRlcDelayBin05",
++  "RANLAB.DlRlcDelayBin06",
++  "RANLAB.DlRlcDelayBin07",
++  "RANLAB.DlRlcDelayBin08",
++  "RANLAB.DlRlcDelayBin09",
++  "RANLAB.DlRlcDelayBin10",
++  "RANLAB.DlRlcDelayBin11",
++
 +  "RANLAB.DlMcs00",
 +  "RANLAB.DlMcs01",
 +  "RANLAB.DlMcs02",
@@ -286,10 +299,23 @@ index 7a96cb1f4a..a7f478f87e 100644
    "DRB.RlcSduDelayDl",
    "DRB.UEThpDl",
    "DRB.UEThpUl",
-@@ -470,6 +687,132 @@ static const char* kpm_meas_du[] = {
+@@ -470,6 +700,145 @@ static const char* kpm_meas_du[] = {
  };
  
  static const char* kpm_meas_gnb[] = {
++  "RANLAB.DlRlcDelayBin00",
++  "RANLAB.DlRlcDelayBin01",
++  "RANLAB.DlRlcDelayBin02",
++  "RANLAB.DlRlcDelayBin03",
++  "RANLAB.DlRlcDelayBin04",
++  "RANLAB.DlRlcDelayBin05",
++  "RANLAB.DlRlcDelayBin06",
++  "RANLAB.DlRlcDelayBin07",
++  "RANLAB.DlRlcDelayBin08",
++  "RANLAB.DlRlcDelayBin09",
++  "RANLAB.DlRlcDelayBin10",
++  "RANLAB.DlRlcDelayBin11",
++
 +  "RANLAB.DlMcs00",
 +  "RANLAB.DlMcs01",
 +  "RANLAB.DlMcs02",
@@ -420,7 +446,7 @@ index 7a96cb1f4a..a7f478f87e 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..5955dd7587 100644
+index 9c029d18bd..8bfd748d16 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 @@ -193,22 +193,34 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
@@ -614,7 +640,7 @@ index 9c029d18bd..5955dd7587 100644
  
    return meas_record;
  }
-@@ -386,7 +427,269 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +427,293 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  
@@ -701,6 +727,18 @@ index 9c029d18bd..5955dd7587 100644
 +RANLAB_MEAS(ranlab_UlMcs29, ul_mcs_hist[29], true)
 +RANLAB_MEAS(ranlab_UlMcs30, ul_mcs_hist[30], true)
 +RANLAB_MEAS(ranlab_UlMcs31, ul_mcs_hist[31], true)
++RANLAB_MEAS(ranlab_DlRlcDelayBin00, rlc.ranlab_tx_delay_hist[0], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin01, rlc.ranlab_tx_delay_hist[1], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin02, rlc.ranlab_tx_delay_hist[2], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin03, rlc.ranlab_tx_delay_hist[3], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin04, rlc.ranlab_tx_delay_hist[4], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin05, rlc.ranlab_tx_delay_hist[5], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin06, rlc.ranlab_tx_delay_hist[6], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin07, rlc.ranlab_tx_delay_hist[7], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin08, rlc.ranlab_tx_delay_hist[8], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin09, rlc.ranlab_tx_delay_hist[9], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin10, rlc.ranlab_tx_delay_hist[10], ue_info.ranlab.rlc_valid)
++RANLAB_MEAS(ranlab_DlRlcDelayBin11, rlc.ranlab_tx_delay_hist[11], ue_info.ranlab.rlc_valid)
 +RANLAB_MEAS(ranlab_DlAck, dl_ack, true)
 +RANLAB_MEAS(ranlab_DlNack, dl_nack, true)
 +RANLAB_MEAS(ranlab_DlDtx, dl_dtx, true)
@@ -761,6 +799,18 @@ index 9c029d18bd..5955dd7587 100644
 +
  static kv_measure_t lst_measure[] = {
 +#if defined (NGRAN_GNB_DU)
++  {.key = "RANLAB.DlRlcDelayBin00", .value = ranlab_DlRlcDelayBin00 },
++  {.key = "RANLAB.DlRlcDelayBin01", .value = ranlab_DlRlcDelayBin01 },
++  {.key = "RANLAB.DlRlcDelayBin02", .value = ranlab_DlRlcDelayBin02 },
++  {.key = "RANLAB.DlRlcDelayBin03", .value = ranlab_DlRlcDelayBin03 },
++  {.key = "RANLAB.DlRlcDelayBin04", .value = ranlab_DlRlcDelayBin04 },
++  {.key = "RANLAB.DlRlcDelayBin05", .value = ranlab_DlRlcDelayBin05 },
++  {.key = "RANLAB.DlRlcDelayBin06", .value = ranlab_DlRlcDelayBin06 },
++  {.key = "RANLAB.DlRlcDelayBin07", .value = ranlab_DlRlcDelayBin07 },
++  {.key = "RANLAB.DlRlcDelayBin08", .value = ranlab_DlRlcDelayBin08 },
++  {.key = "RANLAB.DlRlcDelayBin09", .value = ranlab_DlRlcDelayBin09 },
++  {.key = "RANLAB.DlRlcDelayBin10", .value = ranlab_DlRlcDelayBin10 },
++  {.key = "RANLAB.DlRlcDelayBin11", .value = ranlab_DlRlcDelayBin11 },
 +  {.key = "RANLAB.DlMcs00", .value = ranlab_DlMcs00 },
 +  {.key = "RANLAB.DlMcs01", .value = ranlab_DlMcs01 },
 +  {.key = "RANLAB.DlMcs02", .value = ranlab_DlMcs02 },

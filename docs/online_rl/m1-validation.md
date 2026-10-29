@@ -25,8 +25,8 @@ AMF reported a missing SMF session URI. The successful run used sequential
 attachment and checked each UE's data path before starting the next one.
 
 This validates only the measured subset under one traffic and channel setup.
-M1 is **not complete**: the newly added MCS distributions and distinct DL
-ACK/NACK/DTX counters are not yet live validated. Several HARQ and arrival
-semantics, percentile delay, and independent bearer lifecycle/reset tracking.
+M1 is **not complete**: the newly added MCS and delay histograms and distinct
+DL ACK/NACK/DTX counters are not yet live validated. Several HARQ and arrival
+semantics and independent bearer lifecycle/reset tracking remain incomplete.
 UL traffic and impaired-link feedback need controlled live validation. The
 Python online bridge and M2 controls are separate, still-unfinished work.

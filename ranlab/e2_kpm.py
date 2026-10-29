@@ -57,6 +57,8 @@ RESEARCH_MEASUREMENTS = {
        for direction in ("Dl", "Ul") for index in range(4)},
     **{f"RANLAB.{direction}Mcs{index:02d}": f"{direction.lower()}_mcs_{index:02d}_total"
        for direction in ("Dl", "Ul") for index in range(32)},
+    **{f"RANLAB.DlRlcDelayBin{index:02d}": f"dl_rlc_delay_bin_{index:02d}_total"
+       for index in range(12)},
 }
 NEURAL_CONSUMED = re.compile(
     r"RANLAB_NEURAL_CONSUMED request_id=(\S+) model_version=(\S+) "

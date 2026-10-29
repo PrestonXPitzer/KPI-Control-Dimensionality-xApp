@@ -19,6 +19,7 @@ class E2KpmTests(unittest.TestCase):
                "2026-10-18T15:00:00Z RANLAB.DlNack = 1 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlMcs14 = 17 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlMcs15 = 0 count\n"
+               "2026-10-18T15:00:00Z RANLAB.DlRlcDelayBin03 = 2 count\n"
                "2026-10-18T15:00:00Z RANLAB.Rnti = 4660 count\n"
                "2026-10-18T15:00:00Z RANLAB.UeGeneration = 9 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlRlcHolUs = 2400 us\n"
@@ -39,6 +40,7 @@ class E2KpmTests(unittest.TestCase):
         self.assertEqual(first["dl_nack_total"], 1)
         self.assertEqual(first["dl_mcs_14_total"], 17)
         self.assertEqual(first["dl_mcs_15_total"], 0)
+        self.assertEqual(first["dl_rlc_delay_bin_03_total"], 2)
         self.assertEqual(first["rnti"], 4660)
         self.assertEqual(first["ue_generation"], 9)
         self.assertEqual(first["dl_rlc_hol_us"], 2400)

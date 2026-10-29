@@ -31,7 +31,7 @@ index 50bf750f6d..4832766663 100644
  
  nr_rlc_entity_t *new_nr_rlc_entity_am(int rx_maxsize,
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
-index cb9761aa2f..a2fcf5955c 100644
+index cb9761aa2f..a4578cdb5c 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
 @@ -6,6 +6,7 @@
@@ -42,21 +42,43 @@ index cb9761aa2f..a2fcf5955c 100644
  
  #include "common/utils/time_stat.h"
  
-@@ -64,7 +65,9 @@ typedef struct {
+@@ -64,7 +65,11 @@ typedef struct {
     * => to control it, 'txsdu_wt_us' that measures the current HOL-delay is added.
     */
    double txsdu_avg_time_to_tx; /* (100ms-windowed) per-packet sojourn (SDU to PDU) in microseconds */
 +  bool txsdu_avg_valid;        /* Averaging window contains a timestamped sample. */
++  /* First complete SDU handoff to MAC: <=1,2,5,10,20,50,100,200,500,1000,5000 ms, >5000 ms. */
++  uint32_t ranlab_tx_delay_hist[12];
    uint32_t txsdu_wt_us;        /* HOL delay of the current radio bearer, in microseconds */
 +  bool txsdu_wt_valid;          /* A timestamped head SDU exists and clock did not move backwards. */
  
    /* RX */
    uint32_t rxsdu_pkts;         /* number of SDUs received */
+@@ -80,6 +85,19 @@ typedef struct {
+   int retx_size;
+ } nr_rlc_entity_buffer_status_t;
+ 
++static inline unsigned ranlab_delay_bin(uint64_t age_us)
++{
++  static const uint64_t upper_us[11] = {1000, 2000, 5000, 10000, 20000, 50000,
++                                        100000, 200000, 500000, 1000000, 5000000};
++  unsigned lo = 0, hi = 11;
++  while (lo < hi) {
++    unsigned mid = lo + (hi - lo) / 2;
++    if (age_us <= upper_us[mid]) hi = mid;
++    else lo = mid + 1;
++  }
++  return lo;
++}
++
+ typedef struct nr_rlc_entity_s {
+   /* functions provided by the RLC module */
+   void (*recv_pdu)(struct nr_rlc_entity_s *entity, char *buffer, int size);
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
-index d108198e24..2d7e099c9c 100644
+index d108198e24..3019fec93b 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
-@@ -1745,10 +1745,10 @@ static int generate_tx_pdu(nr_rlc_entity_am_t *entity, char *buffer, int size)
+@@ -1745,10 +1745,14 @@ static int generate_tx_pdu(nr_rlc_entity_am_t *entity, char *buffer, int size)
  
    /* No need to 'zero' time-of-arrival;
    Segmented packets do need to be duplicated in time-sensitive use cases */
@@ -65,16 +87,20 @@ index d108198e24..2d7e099c9c 100644
      uint64_t time_now = time_average_now();
 -    uint64_t waited_time = time_now - sdu->sdu->time_of_arrival;
 -    time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, waited_time);
-+    if (time_now >= sdu->sdu->time_of_arrival)
-+      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, time_now - sdu->sdu->time_of_arrival);
++    if (time_now >= sdu->sdu->time_of_arrival) {
++      const uint64_t age_us = time_now - sdu->sdu->time_of_arrival;
++      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, age_us);
++      if (sdu->is_last)
++        entity->common.stats.ranlab_tx_delay_hist[ranlab_delay_bin(age_us)]++;
++    }
    }
  
    LOG_D(RLC,
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
-index 0e36987e06..f4d719b895 100644
+index 0e36987e06..df33a14843 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
-@@ -64,10 +64,10 @@ static int generate_tx_pdu(nr_rlc_entity_tm_t *entity, char *buffer, int size)
+@@ -64,10 +64,14 @@ static int generate_tx_pdu(nr_rlc_entity_tm_t *entity, char *buffer, int size)
  
    /* No need to 'zero' time-of-arrival; 
    Segmented packets do need to be duplicated in time-sensitive use cases */
@@ -83,16 +109,20 @@ index 0e36987e06..f4d719b895 100644
      uint64_t time_now = time_average_now();
 -    uint64_t waited_time = time_now - sdu->sdu->time_of_arrival;
 -    time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, waited_time);
-+    if (time_now >= sdu->sdu->time_of_arrival)
-+      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, time_now - sdu->sdu->time_of_arrival);
++    if (time_now >= sdu->sdu->time_of_arrival) {
++      const uint64_t age_us = time_now - sdu->sdu->time_of_arrival;
++      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, age_us);
++      if (sdu->is_last)
++        entity->common.stats.ranlab_tx_delay_hist[ranlab_delay_bin(age_us)]++;
++    }
    }
  
    /* update buffer status */
 diff --git a/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c b/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
-index 8f49bb553c..e10d9cf886 100644
+index 8f49bb553c..36a999aa99 100644
 --- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
 +++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
-@@ -513,10 +513,10 @@ static int generate_tx_pdu(nr_rlc_entity_um_t *entity, char *buffer, int size)
+@@ -513,10 +513,14 @@ static int generate_tx_pdu(nr_rlc_entity_um_t *entity, char *buffer, int size)
  
    /* No need to 'zero' time-of-arrival; 
    Segmented packets do need to be duplicated in time-sensitive use cases */
@@ -101,8 +131,12 @@ index 8f49bb553c..e10d9cf886 100644
      uint64_t time_now = time_average_now();
 -    uint64_t waited_time = time_now - sdu->sdu->time_of_arrival;
 -    time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, waited_time);
-+    if (time_now >= sdu->sdu->time_of_arrival)
-+      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, time_now - sdu->sdu->time_of_arrival);
++    if (time_now >= sdu->sdu->time_of_arrival) {
++      const uint64_t age_us = time_now - sdu->sdu->time_of_arrival;
++      time_average_add(entity->common.txsdu_avg_time_to_tx, time_now, age_us);
++      if (sdu->is_last)
++        entity->common.stats.ranlab_tx_delay_hist[ranlab_delay_bin(age_us)]++;
++    }
    }
  
    nr_rlc_free_sdu_segment(sdu);
