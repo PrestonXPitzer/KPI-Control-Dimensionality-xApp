@@ -13,7 +13,7 @@ Status describes code and evidence currently in this repository. Unit fixtures a
 | Per-UE scheduler controls | Unavailable | No per-UE weight, priority, or MCS cap. Existing controls are cell-wide. |
 | Live Python `reset/observe/step/close` API | Unavailable | Existing `run_trial()` is synchronous trial orchestration; `online.py` is a telnet action helper, and E2 xApp actions are preloaded schedules. |
 | Python `RanEnvironment` client and wire protocol | Implemented/tested against mock only | `ranlab/environment.py`, `docs/online_rl/bridge-protocol.md`; no compatible live xApp listener exists yet, so this is not end-to-end online control. |
-| Stable live UE identity and reattachment tracking | Unavailable | Offline RNTI/service or RAN UE ID ordering only. |
+| Stable live UE identity and reattachment tracking | Partially implemented; not live-integrated | `ranlab/identity.py` tracks explicitly identified attachments and detects conflicts and stale departures. The E2 bridge does not supply trustworthy source keys or lifecycle events. Offline RNTI/service or RAN UE ID ordering is not a live identity map. |
 | Deterministic masked flattening | Implemented | `ranlab/observation.py`; stateful slots preserve identity across shuffled/missing UE rows. |
 | Bounded online JSONL logging | Implemented and unit-tested; not live-integrated | `ranlab/online_log.py` records normalized cell, UE and action data without blocking producers on disk writes; queue overflow is reported. |
 | P0 queue, grant, HARQ-feedback and delay telemetry | Unavailable | Current logs/KPM do not expose those semantics. |

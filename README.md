@@ -337,3 +337,5 @@ The current E2 integration is a scheduled experiment interface: the xApp reads a
 For deterministic masked feature vectors from existing schema-v2 records, use `ranlab.ObservationFlattener` across a stream (call `reset()` between episodes) or `ranlab.flatten_observation()` for a single snapshot. Missing and padded fields have value `0.0` only with a false validity mask; the mask must be applied by consumers. This utility is an observation adapter, not a live simulation client.
 
 `ranlab.OnlineLog` provides bounded asynchronous JSONL logging for online observations and action receipts. It stores separate cell, UE, and action files and reports dropped submissions when its queue is full. It is independent of the existing offline trial export and does not itself provide a live bridge; see the [schema dictionary](docs/online_rl/schema-v2.md).
+
+`ranlab.UEIdentityTracker` maintains episode-local IDs when a caller supplies trustworthy attachment and departure events. It is not yet wired to E2 and cannot infer subscriber identity from an RNTI.

@@ -23,6 +23,15 @@ The E2 parser stores each decoded KPM field with its received unit, scope, times
 
 Logical UE IDs from gNB logs are associated with UE service order using startup RNTI logs. E2 records assign logical IDs using sorted RAN UE IDs observed across the parsed trial. The current offline mapping is stable for a completed capture, but is not an episode-lifetime join/leave tracker and does not resolve reattachments to the same UE identity.
 
+`ranlab.identity.UEIdentityTracker` provides episode-local bookkeeping for a
+future bridge that can supply a trustworthy stable source key and explicit
+attachment/departure events. It rejects conflicting active RNTI/E2 bindings,
+keeps logical IDs across explicit reattachments, and uses attachment generations
+to reject stale departures. It does not discover those events or establish a
+subscriber identity from an RNTI, and is not connected to the xApp. Its caller
+must serialize updates and bind any pending UE action to both the logical ID
+and attachment generation; resolving an RNTI alone after reuse is unsafe.
+
 ## Supported controls
 
 | Control | Scope and units | Dynamic path | Current evidence / limit |
