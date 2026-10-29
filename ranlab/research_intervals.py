@@ -13,6 +13,7 @@ COUNTERS = (
     "ul_initial_pass_total", "ul_initial_fail_total", "ul_feedback_missing_total",
     "dl_errors_total", "ul_errors_total", "dl_rlc_arrival_bytes_total", "dl_rlc_delivered_bytes_total",
     *(f"{direction}_round_{i}_total" for direction in ("dl", "ul") for i in range(4)),
+    *(f"{direction}_mcs_{i:02d}_total" for direction in ("dl", "ul") for i in range(32)),
 )
 GAUGES = ("dl_queue_bytes", "ul_bsr_estimate_bytes", "dl_rlc_buffer_bytes")
 

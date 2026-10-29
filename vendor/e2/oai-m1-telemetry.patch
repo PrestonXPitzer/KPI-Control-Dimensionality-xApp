@@ -1,5 +1,5 @@
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
-index 7a96cb1f4a..3a091d383e 100644
+index 7a96cb1f4a..a7f478f87e 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 @@ -2,6 +2,7 @@
@@ -71,7 +71,7 @@ index 7a96cb1f4a..3a091d383e 100644
    NR_SCHED_LOCK(&mac->sched_lock);
    // Take MAC info
    UE_iterator(mac->UE_info.connected_ue_list, ue) {
-@@ -297,9 +319,74 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
+@@ -297,9 +319,78 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
            arr_ue_id.ue_id[arr_ue_id.sz] = fill_ue_id_data[ngran_gNB](&rrc_ue_context->ue_context, 0, 0);
          }
  
@@ -116,6 +116,10 @@ index 7a96cb1f4a..3a091d383e 100644
 +        s->dl_nack = ue->mac_stats.ranlab.dl_nack;
 +        s->dl_dtx = ue->mac_stats.ranlab.dl_dtx;
 +        s->dl_feedback_unreliable = ue->mac_stats.ranlab.dl_feedback_unreliable;
++        for (size_t mcs = 0; mcs < 32; ++mcs) {
++          s->dl_mcs_hist[mcs] = ue->mac_stats.ranlab.dl_mcs_hist[mcs];
++          s->ul_mcs_hist[mcs] = ue->mac_stats.ranlab.ul_mcs_hist[mcs];
++        }
 +        s->dl_grant_seen = ue->mac_stats.ranlab.dl_grant_seen;
 +        s->ul_grant_seen = ue->mac_stats.ranlab.ul_grant_seen;
 +        s->dl_last_mcs = ue->mac_stats.ranlab.dl_last_mcs;
@@ -149,10 +153,75 @@ index 7a96cb1f4a..3a091d383e 100644
          arr_ue_id.sz++;
          break;
        }
-@@ -461,6 +548,67 @@ static const char* kpm_node_meas_gnb[] = {
+@@ -461,6 +552,132 @@ static const char* kpm_node_meas_gnb[] = {
  };
  
  static const char* kpm_meas_du[] = {
++  "RANLAB.DlMcs00",
++  "RANLAB.DlMcs01",
++  "RANLAB.DlMcs02",
++  "RANLAB.DlMcs03",
++  "RANLAB.DlMcs04",
++  "RANLAB.DlMcs05",
++  "RANLAB.DlMcs06",
++  "RANLAB.DlMcs07",
++  "RANLAB.DlMcs08",
++  "RANLAB.DlMcs09",
++  "RANLAB.DlMcs10",
++  "RANLAB.DlMcs11",
++  "RANLAB.DlMcs12",
++  "RANLAB.DlMcs13",
++  "RANLAB.DlMcs14",
++  "RANLAB.DlMcs15",
++  "RANLAB.DlMcs16",
++  "RANLAB.DlMcs17",
++  "RANLAB.DlMcs18",
++  "RANLAB.DlMcs19",
++  "RANLAB.DlMcs20",
++  "RANLAB.DlMcs21",
++  "RANLAB.DlMcs22",
++  "RANLAB.DlMcs23",
++  "RANLAB.DlMcs24",
++  "RANLAB.DlMcs25",
++  "RANLAB.DlMcs26",
++  "RANLAB.DlMcs27",
++  "RANLAB.DlMcs28",
++  "RANLAB.DlMcs29",
++  "RANLAB.DlMcs30",
++  "RANLAB.DlMcs31",
++  "RANLAB.UlMcs00",
++  "RANLAB.UlMcs01",
++  "RANLAB.UlMcs02",
++  "RANLAB.UlMcs03",
++  "RANLAB.UlMcs04",
++  "RANLAB.UlMcs05",
++  "RANLAB.UlMcs06",
++  "RANLAB.UlMcs07",
++  "RANLAB.UlMcs08",
++  "RANLAB.UlMcs09",
++  "RANLAB.UlMcs10",
++  "RANLAB.UlMcs11",
++  "RANLAB.UlMcs12",
++  "RANLAB.UlMcs13",
++  "RANLAB.UlMcs14",
++  "RANLAB.UlMcs15",
++  "RANLAB.UlMcs16",
++  "RANLAB.UlMcs17",
++  "RANLAB.UlMcs18",
++  "RANLAB.UlMcs19",
++  "RANLAB.UlMcs20",
++  "RANLAB.UlMcs21",
++  "RANLAB.UlMcs22",
++  "RANLAB.UlMcs23",
++  "RANLAB.UlMcs24",
++  "RANLAB.UlMcs25",
++  "RANLAB.UlMcs26",
++  "RANLAB.UlMcs27",
++  "RANLAB.UlMcs28",
++  "RANLAB.UlMcs29",
++  "RANLAB.UlMcs30",
++  "RANLAB.UlMcs31",
++
 +  "RANLAB.DlAck",
 +  "RANLAB.DlNack",
 +  "RANLAB.DlDtx",
@@ -217,10 +286,75 @@ index 7a96cb1f4a..3a091d383e 100644
    "DRB.RlcSduDelayDl",
    "DRB.UEThpDl",
    "DRB.UEThpUl",
-@@ -470,6 +618,67 @@ static const char* kpm_meas_du[] = {
+@@ -470,6 +687,132 @@ static const char* kpm_meas_du[] = {
  };
  
  static const char* kpm_meas_gnb[] = {
++  "RANLAB.DlMcs00",
++  "RANLAB.DlMcs01",
++  "RANLAB.DlMcs02",
++  "RANLAB.DlMcs03",
++  "RANLAB.DlMcs04",
++  "RANLAB.DlMcs05",
++  "RANLAB.DlMcs06",
++  "RANLAB.DlMcs07",
++  "RANLAB.DlMcs08",
++  "RANLAB.DlMcs09",
++  "RANLAB.DlMcs10",
++  "RANLAB.DlMcs11",
++  "RANLAB.DlMcs12",
++  "RANLAB.DlMcs13",
++  "RANLAB.DlMcs14",
++  "RANLAB.DlMcs15",
++  "RANLAB.DlMcs16",
++  "RANLAB.DlMcs17",
++  "RANLAB.DlMcs18",
++  "RANLAB.DlMcs19",
++  "RANLAB.DlMcs20",
++  "RANLAB.DlMcs21",
++  "RANLAB.DlMcs22",
++  "RANLAB.DlMcs23",
++  "RANLAB.DlMcs24",
++  "RANLAB.DlMcs25",
++  "RANLAB.DlMcs26",
++  "RANLAB.DlMcs27",
++  "RANLAB.DlMcs28",
++  "RANLAB.DlMcs29",
++  "RANLAB.DlMcs30",
++  "RANLAB.DlMcs31",
++  "RANLAB.UlMcs00",
++  "RANLAB.UlMcs01",
++  "RANLAB.UlMcs02",
++  "RANLAB.UlMcs03",
++  "RANLAB.UlMcs04",
++  "RANLAB.UlMcs05",
++  "RANLAB.UlMcs06",
++  "RANLAB.UlMcs07",
++  "RANLAB.UlMcs08",
++  "RANLAB.UlMcs09",
++  "RANLAB.UlMcs10",
++  "RANLAB.UlMcs11",
++  "RANLAB.UlMcs12",
++  "RANLAB.UlMcs13",
++  "RANLAB.UlMcs14",
++  "RANLAB.UlMcs15",
++  "RANLAB.UlMcs16",
++  "RANLAB.UlMcs17",
++  "RANLAB.UlMcs18",
++  "RANLAB.UlMcs19",
++  "RANLAB.UlMcs20",
++  "RANLAB.UlMcs21",
++  "RANLAB.UlMcs22",
++  "RANLAB.UlMcs23",
++  "RANLAB.UlMcs24",
++  "RANLAB.UlMcs25",
++  "RANLAB.UlMcs26",
++  "RANLAB.UlMcs27",
++  "RANLAB.UlMcs28",
++  "RANLAB.UlMcs29",
++  "RANLAB.UlMcs30",
++  "RANLAB.UlMcs31",
++
 +  "RANLAB.DlAck",
 +  "RANLAB.DlNack",
 +  "RANLAB.DlDtx",
@@ -286,7 +420,7 @@ index 7a96cb1f4a..3a091d383e 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..51353cdfe0 100644
+index 9c029d18bd..5955dd7587 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 @@ -193,22 +193,34 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
@@ -480,7 +614,7 @@ index 9c029d18bd..51353cdfe0 100644
  
    return meas_record;
  }
-@@ -386,7 +427,141 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +427,269 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  
@@ -503,6 +637,70 @@ index 9c029d18bd..51353cdfe0 100644
 +  } \
 +  return result; \
 +}
++RANLAB_MEAS(ranlab_DlMcs00, dl_mcs_hist[0], true)
++RANLAB_MEAS(ranlab_DlMcs01, dl_mcs_hist[1], true)
++RANLAB_MEAS(ranlab_DlMcs02, dl_mcs_hist[2], true)
++RANLAB_MEAS(ranlab_DlMcs03, dl_mcs_hist[3], true)
++RANLAB_MEAS(ranlab_DlMcs04, dl_mcs_hist[4], true)
++RANLAB_MEAS(ranlab_DlMcs05, dl_mcs_hist[5], true)
++RANLAB_MEAS(ranlab_DlMcs06, dl_mcs_hist[6], true)
++RANLAB_MEAS(ranlab_DlMcs07, dl_mcs_hist[7], true)
++RANLAB_MEAS(ranlab_DlMcs08, dl_mcs_hist[8], true)
++RANLAB_MEAS(ranlab_DlMcs09, dl_mcs_hist[9], true)
++RANLAB_MEAS(ranlab_DlMcs10, dl_mcs_hist[10], true)
++RANLAB_MEAS(ranlab_DlMcs11, dl_mcs_hist[11], true)
++RANLAB_MEAS(ranlab_DlMcs12, dl_mcs_hist[12], true)
++RANLAB_MEAS(ranlab_DlMcs13, dl_mcs_hist[13], true)
++RANLAB_MEAS(ranlab_DlMcs14, dl_mcs_hist[14], true)
++RANLAB_MEAS(ranlab_DlMcs15, dl_mcs_hist[15], true)
++RANLAB_MEAS(ranlab_DlMcs16, dl_mcs_hist[16], true)
++RANLAB_MEAS(ranlab_DlMcs17, dl_mcs_hist[17], true)
++RANLAB_MEAS(ranlab_DlMcs18, dl_mcs_hist[18], true)
++RANLAB_MEAS(ranlab_DlMcs19, dl_mcs_hist[19], true)
++RANLAB_MEAS(ranlab_DlMcs20, dl_mcs_hist[20], true)
++RANLAB_MEAS(ranlab_DlMcs21, dl_mcs_hist[21], true)
++RANLAB_MEAS(ranlab_DlMcs22, dl_mcs_hist[22], true)
++RANLAB_MEAS(ranlab_DlMcs23, dl_mcs_hist[23], true)
++RANLAB_MEAS(ranlab_DlMcs24, dl_mcs_hist[24], true)
++RANLAB_MEAS(ranlab_DlMcs25, dl_mcs_hist[25], true)
++RANLAB_MEAS(ranlab_DlMcs26, dl_mcs_hist[26], true)
++RANLAB_MEAS(ranlab_DlMcs27, dl_mcs_hist[27], true)
++RANLAB_MEAS(ranlab_DlMcs28, dl_mcs_hist[28], true)
++RANLAB_MEAS(ranlab_DlMcs29, dl_mcs_hist[29], true)
++RANLAB_MEAS(ranlab_DlMcs30, dl_mcs_hist[30], true)
++RANLAB_MEAS(ranlab_DlMcs31, dl_mcs_hist[31], true)
++RANLAB_MEAS(ranlab_UlMcs00, ul_mcs_hist[0], true)
++RANLAB_MEAS(ranlab_UlMcs01, ul_mcs_hist[1], true)
++RANLAB_MEAS(ranlab_UlMcs02, ul_mcs_hist[2], true)
++RANLAB_MEAS(ranlab_UlMcs03, ul_mcs_hist[3], true)
++RANLAB_MEAS(ranlab_UlMcs04, ul_mcs_hist[4], true)
++RANLAB_MEAS(ranlab_UlMcs05, ul_mcs_hist[5], true)
++RANLAB_MEAS(ranlab_UlMcs06, ul_mcs_hist[6], true)
++RANLAB_MEAS(ranlab_UlMcs07, ul_mcs_hist[7], true)
++RANLAB_MEAS(ranlab_UlMcs08, ul_mcs_hist[8], true)
++RANLAB_MEAS(ranlab_UlMcs09, ul_mcs_hist[9], true)
++RANLAB_MEAS(ranlab_UlMcs10, ul_mcs_hist[10], true)
++RANLAB_MEAS(ranlab_UlMcs11, ul_mcs_hist[11], true)
++RANLAB_MEAS(ranlab_UlMcs12, ul_mcs_hist[12], true)
++RANLAB_MEAS(ranlab_UlMcs13, ul_mcs_hist[13], true)
++RANLAB_MEAS(ranlab_UlMcs14, ul_mcs_hist[14], true)
++RANLAB_MEAS(ranlab_UlMcs15, ul_mcs_hist[15], true)
++RANLAB_MEAS(ranlab_UlMcs16, ul_mcs_hist[16], true)
++RANLAB_MEAS(ranlab_UlMcs17, ul_mcs_hist[17], true)
++RANLAB_MEAS(ranlab_UlMcs18, ul_mcs_hist[18], true)
++RANLAB_MEAS(ranlab_UlMcs19, ul_mcs_hist[19], true)
++RANLAB_MEAS(ranlab_UlMcs20, ul_mcs_hist[20], true)
++RANLAB_MEAS(ranlab_UlMcs21, ul_mcs_hist[21], true)
++RANLAB_MEAS(ranlab_UlMcs22, ul_mcs_hist[22], true)
++RANLAB_MEAS(ranlab_UlMcs23, ul_mcs_hist[23], true)
++RANLAB_MEAS(ranlab_UlMcs24, ul_mcs_hist[24], true)
++RANLAB_MEAS(ranlab_UlMcs25, ul_mcs_hist[25], true)
++RANLAB_MEAS(ranlab_UlMcs26, ul_mcs_hist[26], true)
++RANLAB_MEAS(ranlab_UlMcs27, ul_mcs_hist[27], true)
++RANLAB_MEAS(ranlab_UlMcs28, ul_mcs_hist[28], true)
++RANLAB_MEAS(ranlab_UlMcs29, ul_mcs_hist[29], true)
++RANLAB_MEAS(ranlab_UlMcs30, ul_mcs_hist[30], true)
++RANLAB_MEAS(ranlab_UlMcs31, ul_mcs_hist[31], true)
 +RANLAB_MEAS(ranlab_DlAck, dl_ack, true)
 +RANLAB_MEAS(ranlab_DlNack, dl_nack, true)
 +RANLAB_MEAS(ranlab_DlDtx, dl_dtx, true)
@@ -563,6 +761,70 @@ index 9c029d18bd..51353cdfe0 100644
 +
  static kv_measure_t lst_measure[] = {
 +#if defined (NGRAN_GNB_DU)
++  {.key = "RANLAB.DlMcs00", .value = ranlab_DlMcs00 },
++  {.key = "RANLAB.DlMcs01", .value = ranlab_DlMcs01 },
++  {.key = "RANLAB.DlMcs02", .value = ranlab_DlMcs02 },
++  {.key = "RANLAB.DlMcs03", .value = ranlab_DlMcs03 },
++  {.key = "RANLAB.DlMcs04", .value = ranlab_DlMcs04 },
++  {.key = "RANLAB.DlMcs05", .value = ranlab_DlMcs05 },
++  {.key = "RANLAB.DlMcs06", .value = ranlab_DlMcs06 },
++  {.key = "RANLAB.DlMcs07", .value = ranlab_DlMcs07 },
++  {.key = "RANLAB.DlMcs08", .value = ranlab_DlMcs08 },
++  {.key = "RANLAB.DlMcs09", .value = ranlab_DlMcs09 },
++  {.key = "RANLAB.DlMcs10", .value = ranlab_DlMcs10 },
++  {.key = "RANLAB.DlMcs11", .value = ranlab_DlMcs11 },
++  {.key = "RANLAB.DlMcs12", .value = ranlab_DlMcs12 },
++  {.key = "RANLAB.DlMcs13", .value = ranlab_DlMcs13 },
++  {.key = "RANLAB.DlMcs14", .value = ranlab_DlMcs14 },
++  {.key = "RANLAB.DlMcs15", .value = ranlab_DlMcs15 },
++  {.key = "RANLAB.DlMcs16", .value = ranlab_DlMcs16 },
++  {.key = "RANLAB.DlMcs17", .value = ranlab_DlMcs17 },
++  {.key = "RANLAB.DlMcs18", .value = ranlab_DlMcs18 },
++  {.key = "RANLAB.DlMcs19", .value = ranlab_DlMcs19 },
++  {.key = "RANLAB.DlMcs20", .value = ranlab_DlMcs20 },
++  {.key = "RANLAB.DlMcs21", .value = ranlab_DlMcs21 },
++  {.key = "RANLAB.DlMcs22", .value = ranlab_DlMcs22 },
++  {.key = "RANLAB.DlMcs23", .value = ranlab_DlMcs23 },
++  {.key = "RANLAB.DlMcs24", .value = ranlab_DlMcs24 },
++  {.key = "RANLAB.DlMcs25", .value = ranlab_DlMcs25 },
++  {.key = "RANLAB.DlMcs26", .value = ranlab_DlMcs26 },
++  {.key = "RANLAB.DlMcs27", .value = ranlab_DlMcs27 },
++  {.key = "RANLAB.DlMcs28", .value = ranlab_DlMcs28 },
++  {.key = "RANLAB.DlMcs29", .value = ranlab_DlMcs29 },
++  {.key = "RANLAB.DlMcs30", .value = ranlab_DlMcs30 },
++  {.key = "RANLAB.DlMcs31", .value = ranlab_DlMcs31 },
++  {.key = "RANLAB.UlMcs00", .value = ranlab_UlMcs00 },
++  {.key = "RANLAB.UlMcs01", .value = ranlab_UlMcs01 },
++  {.key = "RANLAB.UlMcs02", .value = ranlab_UlMcs02 },
++  {.key = "RANLAB.UlMcs03", .value = ranlab_UlMcs03 },
++  {.key = "RANLAB.UlMcs04", .value = ranlab_UlMcs04 },
++  {.key = "RANLAB.UlMcs05", .value = ranlab_UlMcs05 },
++  {.key = "RANLAB.UlMcs06", .value = ranlab_UlMcs06 },
++  {.key = "RANLAB.UlMcs07", .value = ranlab_UlMcs07 },
++  {.key = "RANLAB.UlMcs08", .value = ranlab_UlMcs08 },
++  {.key = "RANLAB.UlMcs09", .value = ranlab_UlMcs09 },
++  {.key = "RANLAB.UlMcs10", .value = ranlab_UlMcs10 },
++  {.key = "RANLAB.UlMcs11", .value = ranlab_UlMcs11 },
++  {.key = "RANLAB.UlMcs12", .value = ranlab_UlMcs12 },
++  {.key = "RANLAB.UlMcs13", .value = ranlab_UlMcs13 },
++  {.key = "RANLAB.UlMcs14", .value = ranlab_UlMcs14 },
++  {.key = "RANLAB.UlMcs15", .value = ranlab_UlMcs15 },
++  {.key = "RANLAB.UlMcs16", .value = ranlab_UlMcs16 },
++  {.key = "RANLAB.UlMcs17", .value = ranlab_UlMcs17 },
++  {.key = "RANLAB.UlMcs18", .value = ranlab_UlMcs18 },
++  {.key = "RANLAB.UlMcs19", .value = ranlab_UlMcs19 },
++  {.key = "RANLAB.UlMcs20", .value = ranlab_UlMcs20 },
++  {.key = "RANLAB.UlMcs21", .value = ranlab_UlMcs21 },
++  {.key = "RANLAB.UlMcs22", .value = ranlab_UlMcs22 },
++  {.key = "RANLAB.UlMcs23", .value = ranlab_UlMcs23 },
++  {.key = "RANLAB.UlMcs24", .value = ranlab_UlMcs24 },
++  {.key = "RANLAB.UlMcs25", .value = ranlab_UlMcs25 },
++  {.key = "RANLAB.UlMcs26", .value = ranlab_UlMcs26 },
++  {.key = "RANLAB.UlMcs27", .value = ranlab_UlMcs27 },
++  {.key = "RANLAB.UlMcs28", .value = ranlab_UlMcs28 },
++  {.key = "RANLAB.UlMcs29", .value = ranlab_UlMcs29 },
++  {.key = "RANLAB.UlMcs30", .value = ranlab_UlMcs30 },
++  {.key = "RANLAB.UlMcs31", .value = ranlab_UlMcs31 },
 +  {.key = "RANLAB.DlAck", .value = ranlab_DlAck },
 +  {.key = "RANLAB.DlNack", .value = ranlab_DlNack },
 +  {.key = "RANLAB.DlDtx", .value = ranlab_DlDtx },
@@ -623,10 +885,10 @@ index 9c029d18bd..51353cdfe0 100644
    {.key = "DRB.PdcpSduVolumeUL", .value = fill_DRB_PdcpSduVolumeUL },
    {.key = "L1M.SS-RSRP",         .value = fill_L1M_SS_RSRP },
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-index 14d1975c4e..544307993c 100644
+index 14d1975c4e..1fe4627e93 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-@@ -12,8 +12,24 @@
+@@ -12,8 +12,25 @@
  #include "openair2/LAYER2/nr_rlc/nr_rlc_oai_api.h"
  
  typedef struct {
@@ -634,6 +896,7 @@ index 14d1975c4e..544307993c 100644
 +  bool dl_grant_seen, ul_grant_seen;
 +  uint32_t dl_opportunities, dl_eligible, ul_opportunities, ul_eligible;
 +  uint32_t dl_ack, dl_nack, dl_dtx, dl_feedback_unreliable;
++  uint32_t dl_mcs_hist[32], ul_mcs_hist[32];
 +  bool rlc_valid, bsr_age_valid;
 +  uint32_t bsr_age_ms, dl_outstanding_tb_bytes;
 +  uint32_t rnti, generation;
@@ -653,7 +916,7 @@ index 14d1975c4e..544307993c 100644
  } cudu_ue_info_pair_t;
  
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
-index 7589603ccb..e52add8a74 100644
+index 7589603ccb..7cecb98945 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_dlsch.c
 @@ -315,6 +315,7 @@ static uint32_t update_dlsch_buffer(frame_t frame, slot_t slot, NR_UE_info_t *UE
@@ -688,13 +951,14 @@ index 7589603ccb..e52add8a74 100644
        candidates[n++] = (nr_dl_candidate_t){
            /* identity / scheduling state */
            .UE = UE,
-@@ -1233,6 +1237,18 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac,
+@@ -1233,6 +1237,19 @@ void post_process_dlsch(gNB_MAC_INST *nr_mac,
    NR_pdsch_dmrs_t *dmrs_parms = &sched_pdsch->dmrs_parms;
    NR_sched_pucch_t *pucch = sched_pdsch->pucch_allocation >= 0 ? &sched_ctrl->sched_pucch[sched_pdsch->pucch_allocation] : NULL;
    UE->mac_stats.dl.rounds[harq->round]++;
 +  ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
 +  rs->dl_grant_seen = true;
 +  rs->dl_last_mcs = sched_pdsch->mcs;
++  if (sched_pdsch->mcs < 32) rs->dl_mcs_hist[sched_pdsch->mcs]++;
 +  rs->dl_last_mcs_table = current_BWP->mcsTableIdx;
 +  uint32_t prb_symbols = sched_pdsch->rbSize * sched_pdsch->tda_info.nrOfSymbols;
 +  if (harq->round == 0) {
@@ -764,7 +1028,7 @@ index 9e0ddcda30..428b63630f 100644
          int slots = 3 * cell->frame_structure.numb_slots_frame / 10;
          nr_timer_setup(&sched_ctrl->tci_beam_switch, slots, 1);
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
-index fe68219ee9..732822fec3 100644
+index fe68219ee9..231eae74f5 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 @@ -7,6 +7,7 @@
@@ -829,13 +1093,14 @@ index fe68219ee9..732822fec3 100644
    harq->feedback_slot = -1;
    harq->is_waiting = false;
    if (!crc_status) {
-@@ -2428,6 +2448,18 @@ void post_process_ulsch(gNB_MAC_INST *nr_mac,
+@@ -2428,6 +2448,19 @@ void post_process_ulsch(gNB_MAC_INST *nr_mac,
    /* Statistics */
    AssertFatal(cur_harq->round < cell->ul_bler.harq_round_max, "Indexing ulsch_rounds[%d] is out of bounds\n", cur_harq->round);
    UE->mac_stats.ul.rounds[cur_harq->round]++;
 +  ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
 +  rs->ul_grant_seen = true;
 +  rs->ul_last_mcs = sched_pusch->mcs;
++  if (sched_pusch->mcs < 32) rs->ul_mcs_hist[sched_pusch->mcs]++;
 +  rs->ul_last_mcs_table = current_BWP->mcs_table;
 +  uint32_t prb_symbols = sched_pusch->rbSize * sched_pusch->tda_info.nrOfSymbols;
 +  if (cur_harq->round == 0) {
@@ -848,7 +1113,7 @@ index fe68219ee9..732822fec3 100644
    if (cur_harq->round == 0) {
      UE->mac_stats.ulsch_total_bytes_scheduled += sched_pusch->tb_size;
      sched_ctrl->sched_ul_bytes += sched_pusch->tb_size;
-@@ -2654,6 +2686,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+@@ -2654,6 +2687,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
      NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
      if (!nr_mac_ue_is_active(UE))
        continue;
@@ -856,7 +1121,7 @@ index fe68219ee9..732822fec3 100644
  
      LOG_D(NR_MAC, "collect_ul_candidates: preparing UL scheduling for UE %04x\n", UE->rnti);
      NR_UE_UL_BWP_t *current_BWP = &UE->current_UL_BWP;
-@@ -2710,6 +2743,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+@@ -2710,6 +2744,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
        cand.retx_rbSize = retInfo->rbSize;
        cand.current_mcs = retInfo->mcs;
        cand.bler = sched_ctrl->ul_bler_stats.bler;
@@ -864,7 +1129,7 @@ index fe68219ee9..732822fec3 100644
        candidates[numUE++] = cand;
        continue;
      }
-@@ -2768,6 +2802,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+@@ -2768,6 +2803,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
            cand.sched_long_inactivity,
            cand.sched_srs);
  
@@ -873,7 +1138,7 @@ index fe68219ee9..732822fec3 100644
    }
  
 diff --git a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
-index f7054f746b..90bae29a6f 100644
+index f7054f746b..21a6d7a069 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 +++ b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 @@ -668,6 +668,10 @@ typedef struct {
@@ -887,7 +1152,7 @@ index f7054f746b..90bae29a6f 100644
  
    /// PHR info: power headroom level (dB)
    int ph;
-@@ -758,7 +762,15 @@ typedef struct NR_mac_dir_stats {
+@@ -758,7 +762,16 @@ typedef struct NR_mac_dir_stats {
    frame_t last_goodput_frame;
  } NR_mac_dir_stats_t;
  
@@ -895,6 +1160,7 @@ index f7054f746b..90bae29a6f 100644
 +  bool dl_grant_seen, ul_grant_seen;
 +  uint32_t dl_opportunities, dl_eligible, ul_opportunities, ul_eligible;
 +  uint32_t dl_ack, dl_nack, dl_dtx, dl_feedback_unreliable;
++  uint32_t dl_mcs_hist[32], ul_mcs_hist[32];
 +  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
 +} ranlab_decision_stats_t;
 +
@@ -903,7 +1169,7 @@ index f7054f746b..90bae29a6f 100644
    NR_mac_dir_stats_t dl;
    NR_mac_dir_stats_t ul;
    uint32_t ulsch_DTX;
-@@ -827,6 +839,7 @@ typedef struct {
+@@ -827,6 +840,7 @@ typedef struct {
  
  /*! \brief UE list used by gNB to order UEs/CC for scheduling*/
  typedef struct NR_UE_info {

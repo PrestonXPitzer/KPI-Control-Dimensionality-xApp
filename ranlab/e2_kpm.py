@@ -55,6 +55,8 @@ RESEARCH_MEASUREMENTS = {
     "RANLAB.UlFeedbackMissing": "ul_feedback_missing_total",
     **{f"RANLAB.{direction}Round{index}": f"{direction.lower()}_round_{index}_total"
        for direction in ("Dl", "Ul") for index in range(4)},
+    **{f"RANLAB.{direction}Mcs{index:02d}": f"{direction.lower()}_mcs_{index:02d}_total"
+       for direction in ("Dl", "Ul") for index in range(32)},
 }
 NEURAL_CONSUMED = re.compile(
     r"RANLAB_NEURAL_CONSUMED request_id=(\S+) model_version=(\S+) "
