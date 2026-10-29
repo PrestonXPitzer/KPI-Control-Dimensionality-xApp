@@ -47,10 +47,11 @@ docker build --build-arg TARGETARCH=amd64 --target ran-base --tag "$base_image" 
 # existing baseline ran-base:latest / ran-build:latest images.
 sed -i "s|FROM ran-base:latest AS ran-build|FROM ${base_image} AS ran-build|" \
   "$source_dir/oai/docker/Dockerfile.build.ubuntu"
-# This host's Docker engine does not ship the buildx plugin. The upstream
-# Dockerfile's cache mounts are optional build accelerators, so remove those
-# Dockerfile frontend options while keeping the same OAI build commands.
-sed -i '/--mount=type=cache/d' "$source_dir/oai/docker/Dockerfile.build.ubuntu"
+# Preserve the upstream compiler/dependency caches when Buildx is available.
+# Older hosts without it can still use the original cache-free fallback.
+if ! docker buildx version >/dev/null 2>&1; then
+  sed -i '/--mount=type=cache/d' "$source_dir/oai/docker/Dockerfile.build.ubuntu"
+fi
 if docker image inspect "$build_image" >/dev/null 2>&1; then
   printf 'Reusing pinned E2 build stage %s\n' "$build_image"
 else
