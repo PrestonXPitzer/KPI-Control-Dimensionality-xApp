@@ -232,7 +232,7 @@ index 7a96cb1f4a..08c0ff38a0 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..1ec6577b3e 100644
+index 9c029d18bd..840352c5fe 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 @@ -193,22 +193,34 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
@@ -426,10 +426,11 @@ index 9c029d18bd..1ec6577b3e 100644
  
    return meas_record;
  }
-@@ -386,7 +427,126 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +427,129 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  
++#if defined(NGRAN_GNB_DU)
 +/* Private Ranlab research measurements, cumulative modulo 2^32 unless
 + * explicitly a gauge. The scheduler snapshot is captured under its lock. */
 +#define RANLAB_MEAS(fn, field, available) \
@@ -497,6 +498,8 @@ index 9c029d18bd..1ec6577b3e 100644
 +RANLAB_MEAS(ranlab_UlRound1, ul_rounds[1], true)
 +RANLAB_MEAS(ranlab_UlRound2, ul_rounds[2], true)
 +RANLAB_MEAS(ranlab_UlRound3, ul_rounds[3], true)
++
++#endif
 +
  static kv_measure_t lst_measure[] = {
 +#if defined (NGRAN_GNB_DU)
