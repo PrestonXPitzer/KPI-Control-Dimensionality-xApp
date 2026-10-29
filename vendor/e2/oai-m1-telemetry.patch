@@ -232,32 +232,59 @@ index 7a96cb1f4a..08c0ff38a0 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..39c1522a3f 100644
+index 9c029d18bd..1ec6577b3e 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-@@ -196,21 +196,6 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
- static uldlcounter_t last_rlc_pdu_total_bytes[MAX_MOBILES_PER_GNB] = {0};
- static uldlcounter_t last_total_prbs[MAX_MOBILES_PER_GNB] = {0};
+@@ -193,22 +193,34 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
+ }
  
+ #if defined (NGRAN_GNB_DU)
+-static uldlcounter_t last_rlc_pdu_total_bytes[MAX_MOBILES_PER_GNB] = {0};
+-static uldlcounter_t last_total_prbs[MAX_MOBILES_PER_GNB] = {0};
+-
 -static nr_rlc_statistics_t get_rlc_stats_per_drb(const rnti_t rnti, const int rb_id)
--{
++/* A row index in a KPM indication is not a UE identity. Baselines are
++ * bounded by the 16-bit RNTI space and reset on every MAC context generation.
++ * Like the upstream implementation, they are shared across subscriptions. */
++typedef struct {
++  uint32_t generation;
++  bool used, rlc_dl_valid, rlc_ul_valid, prb_dl_valid, prb_ul_valid;
++  uint32_t rlc_dl, rlc_ul, prb_dl, prb_ul;
++} ranlab_previous_kpm_t;
++static ranlab_previous_kpm_t previous_kpm[65536];
++
++static ranlab_previous_kpm_t *previous_for_ue(cudu_ue_info_pair_t ue_info)
+ {
 -  nr_rlc_statistics_t rlc = {0};
 -  const int srb_flag = 0;
 -
 -  // Get RLC stats for specific DRB
 -  const bool rc = nr_rlc_get_statistics(rnti, srb_flag, rb_id, &rlc);
 -  assert(rc == true && "Cannot get RLC stats\n");
--
++  if (!ue_info.ranlab.valid || ue_info.ranlab.rnti > UINT16_MAX)
++    return NULL;
++  ranlab_previous_kpm_t *p = &previous_kpm[ue_info.ranlab.rnti];
++  if (!p->used || p->generation != ue_info.ranlab.generation) {
++    *p = (ranlab_previous_kpm_t){.used = true, .generation = ue_info.ranlab.generation};
++  }
++  return p;
++}
+ 
 -  // Activate average sojourn time at the RLC buffer for specific DRB
 -  nr_rlc_activate_avg_time_to_tx(rnti, rb_id+3, 1);
 -  
 -  return rlc;  
--}
--
++static bool ranlab_delta(uint32_t current, uint32_t *previous, bool *valid, uint32_t *delta)
++{
++  bool ok = *valid && current >= *previous;
++  if (ok) *delta = current - *previous;
++  *previous = current;
++  *valid = true;
++  return ok;
+ }
+ 
  /* 3GPP TS 28.522 - section 5.1.3.3.3
-   note: by default this measurement is calculated for previous 100ms (openair2/LAYER2/nr_rlc/nr_rlc_entity.c:118, 173, 213); please, update according to your needs */
- static meas_record_lst_t fill_DRB_RlcSduDelayDl(__attribute__((unused)) const label_info_lst_t label,
-@@ -222,8 +207,15 @@ static meas_record_lst_t fill_DRB_RlcSduDelayDl(__attribute__((unused)) const la
+@@ -222,8 +234,15 @@ static meas_record_lst_t fill_DRB_RlcSduDelayDl(__attribute__((unused)) const la
    meas_record_lst_t meas_record = {0};
    
    // Get RLC stats per DRB
@@ -275,7 +302,13 @@ index 9c029d18bd..39c1522a3f 100644
  
    meas_record.value = REAL_MEAS_VALUE;
  
-@@ -244,8 +236,11 @@ static meas_record_lst_t fill_DRB_UEThpDl(__attribute__((unused)) const label_in
+@@ -239,18 +258,24 @@ static meas_record_lst_t fill_DRB_RlcSduDelayDl(__attribute__((unused)) const la
+ static meas_record_lst_t fill_DRB_UEThpDl(__attribute__((unused)) const label_info_lst_t label,
+                                           uint32_t gran_period_ms,
+                                           cudu_ue_info_pair_t ue_info,
+-                                          const size_t ue_idx,
++                                          __attribute__((unused)) const size_t ue_idx,
+                                           __attribute__((unused))e2_node_level_stats_t* node_stats)
  {
    meas_record_lst_t meas_record = {0};
    
@@ -286,10 +319,29 @@ index 9c029d18bd..39c1522a3f 100644
 +    return meas_record;
 +  }
 +  nr_rlc_statistics_t rlc = ue_info.ranlab.rlc;
++  ranlab_previous_kpm_t *p = previous_for_ue(ue_info);
++  uint32_t delta;
++  if (p == NULL || gran_period_ms == 0 || !ranlab_delta(rlc.txpdu_bytes, &p->rlc_dl, &p->rlc_dl_valid, &delta)) {
++    meas_record.value = NO_VALUE_MEAS_VALUE;
++    return meas_record;
++  }
    meas_record.value = REAL_MEAS_VALUE;
+-
+-  // Calculate DL Thp
+-  meas_record.real_val = (double)(rlc.txpdu_bytes - last_rlc_pdu_total_bytes[ue_idx].dl)*8/gran_period_ms;  // [kbps]
+-  last_rlc_pdu_total_bytes[ue_idx].dl = rlc.txpdu_bytes;
++  meas_record.real_val = (double)delta * 8 / gran_period_ms;  // [kbps]
  
-   // Calculate DL Thp
-@@ -267,8 +262,11 @@ static meas_record_lst_t fill_DRB_UEThpUl(__attribute__((unused)) const label_in
+   return meas_record;
+ }
+@@ -261,20 +286,26 @@ static meas_record_lst_t fill_DRB_UEThpDl(__attribute__((unused)) const label_in
+ static meas_record_lst_t fill_DRB_UEThpUl(__attribute__((unused)) const label_info_lst_t label,
+                                           uint32_t gran_period_ms,
+                                           cudu_ue_info_pair_t ue_info,
+-                                          const size_t ue_idx,
++                                          __attribute__((unused)) const size_t ue_idx,
+                                           __attribute__((unused))e2_node_level_stats_t* node_stats)
+ {
    meas_record_lst_t meas_record = {0};
    
    // Get RLC stats per DRB
@@ -301,31 +353,80 @@ index 9c029d18bd..39c1522a3f 100644
 +  }
 +  nr_rlc_statistics_t rlc = ue_info.ranlab.rlc;
  
++  ranlab_previous_kpm_t *p = previous_for_ue(ue_info);
++  uint32_t delta;
++  if (p == NULL || gran_period_ms == 0 || !ranlab_delta(rlc.rxpdu_bytes, &p->rlc_ul, &p->rlc_ul_valid, &delta)) {
++    meas_record.value = NO_VALUE_MEAS_VALUE;
++    return meas_record;
++  }
    meas_record.value = REAL_MEAS_VALUE;
- 
-@@ -293,8 +291,8 @@ static meas_record_lst_t fill_RRU_PrbTotDl(__attribute__((unused)) const label_i
- 
-   // Get the number of DL PRBs
-   const uint64_t tot_prb_dl_aggr = node_stats[1].mac_stats.dl.total_prb_aggregate - node_stats[0].mac_stats.dl.total_prb_aggregate;
+-
+-  // Calculate UL Thp
+-  meas_record.real_val = (double)(rlc.rxpdu_bytes - last_rlc_pdu_total_bytes[ue_idx].ul)*8/gran_period_ms;  // [kbps]
+-  last_rlc_pdu_total_bytes[ue_idx].ul = rlc.rxpdu_bytes;
++  meas_record.real_val = (double)delta * 8 / gran_period_ms;  // [kbps]
+   
+   return meas_record;
+ }
+@@ -284,17 +315,22 @@ static meas_record_lst_t fill_DRB_UEThpUl(__attribute__((unused)) const label_in
+ static meas_record_lst_t fill_RRU_PrbTotDl(__attribute__((unused)) const label_info_lst_t label,
+                                            __attribute__((unused)) uint32_t gran_period_ms,
+                                            cudu_ue_info_pair_t ue_info,
+-                                           const size_t ue_idx,
++                                           __attribute__((unused)) const size_t ue_idx,
+                                            e2_node_level_stats_t* node_stats)
+ {
+   meas_record_lst_t meas_record = {0};
+   
++  ranlab_previous_kpm_t *p = previous_for_ue(ue_info);
++  uint32_t delta;
++  const uint64_t now = node_stats[1].mac_stats.dl.total_prb_aggregate;
++  const uint64_t before = node_stats[0].mac_stats.dl.total_prb_aggregate;
++  if (p == NULL || !ranlab_delta(ue_info.ranlab.dl_new_prbs, &p->prb_dl, &p->prb_dl_valid, &delta)
++      || now <= before) {
++    meas_record.value = NO_VALUE_MEAS_VALUE;
++    return meas_record;
++  }
+   meas_record.value = INTEGER_MEAS_VALUE;
+-
+-  // Get the number of DL PRBs
+-  const uint64_t tot_prb_dl_aggr = node_stats[1].mac_stats.dl.total_prb_aggregate - node_stats[0].mac_stats.dl.total_prb_aggregate;
 -  meas_record.int_val = (tot_prb_dl_aggr == 0) ? 0 : (ue_info.ue->mac_stats.dl.total_rbs - last_total_prbs[ue_idx].dl) * 100 / tot_prb_dl_aggr;   // [%]
 -  last_total_prbs[ue_idx].dl = ue_info.ue->mac_stats.dl.total_rbs;
-+  meas_record.int_val = (tot_prb_dl_aggr == 0) ? 0 : (ue_info.ranlab.dl_new_prbs - last_total_prbs[ue_idx].dl) * 100 / tot_prb_dl_aggr;   // [%]
-+  last_total_prbs[ue_idx].dl = ue_info.ranlab.dl_new_prbs;
++  meas_record.int_val = (uint64_t)delta * 100 / (now - before);
  
    return meas_record;
  }
-@@ -313,8 +311,8 @@ static meas_record_lst_t fill_RRU_PrbTotUl(__attribute__((unused)) const label_i
+@@ -304,17 +340,22 @@ static meas_record_lst_t fill_RRU_PrbTotDl(__attribute__((unused)) const label_i
+ static meas_record_lst_t fill_RRU_PrbTotUl(__attribute__((unused)) const label_info_lst_t label,
+                                            __attribute__((unused)) uint32_t gran_period_ms,
+                                            cudu_ue_info_pair_t ue_info,
+-                                           const size_t ue_idx,
++                                           __attribute__((unused)) const size_t ue_idx,
+                                            e2_node_level_stats_t* node_stats)
+ {
+   meas_record_lst_t meas_record = {0};
  
-   // Get the number of UL PRBs
-   const uint64_t tot_prb_ul_aggr = node_stats[1].mac_stats.ul.total_prb_aggregate - node_stats[0].mac_stats.ul.total_prb_aggregate;
++  ranlab_previous_kpm_t *p = previous_for_ue(ue_info);
++  uint32_t delta;
++  const uint64_t now = node_stats[1].mac_stats.ul.total_prb_aggregate;
++  const uint64_t before = node_stats[0].mac_stats.ul.total_prb_aggregate;
++  if (p == NULL || !ranlab_delta(ue_info.ranlab.ul_new_prbs, &p->prb_ul, &p->prb_ul_valid, &delta)
++      || now <= before) {
++    meas_record.value = NO_VALUE_MEAS_VALUE;
++    return meas_record;
++  }
+   meas_record.value = INTEGER_MEAS_VALUE;
+-
+-  // Get the number of UL PRBs
+-  const uint64_t tot_prb_ul_aggr = node_stats[1].mac_stats.ul.total_prb_aggregate - node_stats[0].mac_stats.ul.total_prb_aggregate;
 -  meas_record.int_val = (tot_prb_ul_aggr == 0) ? 0 : (ue_info.ue->mac_stats.ul.total_rbs - last_total_prbs[ue_idx].ul) * 100 / tot_prb_ul_aggr;   // [%]
 -  last_total_prbs[ue_idx].ul = ue_info.ue->mac_stats.ul.total_rbs;
-+  meas_record.int_val = (tot_prb_ul_aggr == 0) ? 0 : (ue_info.ranlab.ul_new_prbs - last_total_prbs[ue_idx].ul) * 100 / tot_prb_ul_aggr;   // [%]
-+  last_total_prbs[ue_idx].ul = ue_info.ranlab.ul_new_prbs;
++  meas_record.int_val = (uint64_t)delta * 100 / (now - before);
  
    return meas_record;
  }
-@@ -386,7 +384,126 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +427,126 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  

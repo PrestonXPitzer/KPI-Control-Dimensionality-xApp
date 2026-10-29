@@ -25,6 +25,12 @@ unsigned counters in the monitor. The parser preserves these fields in
 episode, so they are not confirmed telemetry. Field semantics and reset
 limitations are in `schema-v2.md`.
 
+The patch also replaces the upstream UE-list-index baselines for RLC
+throughput and per-UE PRB percentage with RNTI and MAC-generation baselines.
+First samples and decreases are unavailable instead of becoming counter deltas.
+These baselines remain shared across KPM subscriptions and must not be treated
+as isolated for concurrent subscriptions.
+
 The separate RLC timing patch makes repeated requests to enable averaging
 idempotent and marks HOL age invalid when the head SDU lacks an arrival
 timestamp or the wall clock moves backwards. It excludes SDUs without an

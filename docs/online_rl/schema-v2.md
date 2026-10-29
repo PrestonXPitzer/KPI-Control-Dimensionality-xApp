@@ -58,7 +58,7 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | `dl.errors_total`, `ul.errors_total` | OAI stats counters | Cumulative count | Raw OAI error counter. Null for E2. |
 | `dl.errors_delta`, `ul.errors_delta` | Derived from consecutive gNB stats records | Per-sample counter delta | Null on first sample or detected reset. |
 | `buffer.total_bytes`, `lcid_bytes`, `tx_bytes`, `rx_bytes` | OAI LCID TX/RX log counters | Bytes in parsed stats block | These are printed byte counters, not RLC queue occupancy, BSR, or interval arrivals. `buffer` availability is false if no LCID byte line is parsed. |
-| `mac_goodput_mbps.dl`, `.ul` | OAI periodic log or E2 `DRB.UEThpDl`/`DRB.UEThpUl` | Mbps | OAI source is an EWMA; E2 source uses KPM's received unit converted from kbps. `kind` identifies source semantics. |
+| `mac_goodput_mbps.dl`, `.ul` | OAI periodic log or E2 `DRB.UEThpDl`/`DRB.UEThpUl` | Mbps | OAI source is an EWMA; E2 source uses KPM's received unit converted from kbps. `kind` identifies source semantics. The pending patch keys E2 counter baselines by RNTI and MAC generation and marks the first sample or a decrease unavailable. Baselines remain shared across KPM subscriptions; concurrent subscriptions can interfere. |
 | `availability` | Derived by parser | Boolean per broad group | Indicates fields were present; it does not imply all nested values are populated. Inspect individual nulls. |
 | `counter_epoch`, `counter_reset` | Derived by gNB parser | Counter generation and reset flag | A detected reset increments the epoch; E2 records use epoch 0 because those counters are not present. |
 | `e2.ran_ue_id` | E2 KPM indication | Integer identity from E2 report | E2 identity in this schema; does not include RNTI. |
