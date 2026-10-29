@@ -22,6 +22,8 @@ RESEARCH_MEASUREMENTS = {
     "RANLAB.DlRlcDeliveredBytes": "dl_rlc_delivered_bytes_total",
     "RANLAB.DlQueueBytes": "dl_queue_bytes",
     "RANLAB.UlBsrEstimateBytes": "ul_bsr_estimate_bytes",
+    "RANLAB.UlBsrAgeMs": "ul_bsr_age_ms",
+    "RANLAB.DlOutstandingTbBytes": "dl_outstanding_tb_bytes",
     "RANLAB.UlScheduledBytes": "ul_scheduled_bytes",
     "RANLAB.DlNewPrbs": "dl_new_prbs_total",
     "RANLAB.DlRetxPrbs": "dl_retx_prbs_total",
