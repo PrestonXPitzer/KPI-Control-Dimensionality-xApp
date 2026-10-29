@@ -1,0 +1,42 @@
+import unittest
+
+from ranlab.research_intervals import ResearchIntervalTracker
+
+
+def record(second, *, ue=1, generation=1, rnti=100, **values):
+    return {"timestamp": f"2026-10-29T12:00:{second:02d}+00:00",
+            "e2": {"ran_ue_id": ue, "timestamp_observed": True,
+                   "research": {"rnti": rnti, "ue_generation": generation, **values}}}
+
+
+class ResearchIntervalTests(unittest.TestCase):
+    def test_independent_ues_and_feedback_denominator(self):
+        tracker = ResearchIntervalTracker()
+        self.assertEqual(tracker.add(record(0, dl_initial_success_total=1, dl_initial_failure_total=1,
+                                            dl_queue_bytes=20))["status"], "baseline")
+        tracker.add(record(0, ue=2, dl_initial_success_total=99))
+        result = tracker.add(record(1, dl_initial_success_total=4, dl_initial_failure_total=2,
+                                    dl_queue_bytes=5))
+        self.assertEqual(result["counter_deltas"]["dl_initial_success"], 3)
+        self.assertEqual(result["resolved_initial_failure_ratio"]["dl"], 0.25)
+        self.assertEqual(result["queue_changes_bytes"]["dl_queue_bytes"], -15)
+        self.assertEqual(result["duration_s"], 1)
+
+    def test_out_of_order_reset_missing_and_generation_change(self):
+        tracker = ResearchIntervalTracker()
+        tracker.add(record(2, dl_new_prbs_total=100))
+        self.assertEqual(tracker.add(record(1, dl_new_prbs_total=200))["status"], "duplicate_or_out_of_order")
+        result = tracker.add(record(3, dl_new_prbs_total=5))
+        self.assertIsNone(result["counter_deltas"]["dl_new_prbs"])
+        self.assertIsNone(tracker.add(record(4))["counter_deltas"]["dl_new_prbs"])
+        self.assertIsNone(tracker.add(record(5, dl_new_prbs_total=8))["counter_deltas"]["dl_new_prbs"])
+        self.assertEqual(tracker.add(record(6, generation=2))["status"], "baseline")
+
+    def test_unobserved_timestamps_and_missing_identity_do_not_advance(self):
+        tracker = ResearchIntervalTracker()
+        no_time = record(1)
+        no_time["e2"]["timestamp_observed"] = False
+        self.assertEqual(tracker.add(no_time)["status"], "invalid_timestamp")
+        no_id = record(2, generation=None)
+        self.assertEqual(tracker.add(no_id)["status"], "missing_identity")
+        self.assertEqual(tracker.add(record(3))["status"], "baseline")

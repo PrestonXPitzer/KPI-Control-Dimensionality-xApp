@@ -91,6 +91,17 @@ preclude deriving safe interval deltas without further lifecycle information.
 The generation permits detection of MAC UE context replacement but not every
 possible RLC bearer reestablishment within the same MAC context.
 
+`e2.research_interval` contains conservative deltas between consecutive
+observations of the same E2 UE ID, RNTI, and MAC generation. First samples,
+missing values, decreases (whether reset or wrap), duplicate timestamps, and
+out-of-order indications do not produce a delta. `resolved_initial_failure_ratio`
+uses only resolved round-zero feedback deltas; pending TBs are excluded and DL
+failures include missing/unreliable feedback. The timestamps are Docker capture
+wall-clock timestamps, not scheduler boundaries. Bearer reset without a MAC
+generation change can still be ambiguous when a counter increases past its
+previous value; do not treat these derived RLC deltas as proven across bearer
+reestablishment. Untimestamped log lines cannot establish an interval.
+
 ## Cell record fields
 
 | Canonical path | Source / scope | Unit and semantics | Validity and limitations |

@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import re
 import json
+from .research_intervals import ResearchIntervalTracker
 
 
 TIMESTAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))\s+(.*)$")
@@ -164,7 +165,8 @@ def parse_flexric_log(text, trial_id, bandwidth_rb=106, model_versions=None, win
         stamp, line = (match.group(1), match.group(2)) if match else (None, raw)
         if "KPM ind_msg latency" in line:
             flush()
-            current = {"timestamp": _time(stamp), "ues": [], "cell_measurements": {},
+            current = {"timestamp": _time(stamp), "timestamp_observed": stamp is not None,
+                       "ues": [], "cell_measurements": {},
                        "latency_line": line.strip()}
             raw_lines = [raw]
             continue
@@ -194,6 +196,7 @@ def parse_flexric_log(text, trial_id, bandwidth_rb=106, model_versions=None, win
     logical_ids = {ran_id: f"ue{index}" for index, ran_id in enumerate(ue_ids, 1)}
     first_time = min((_unix(ind["timestamp"]) for ind in indications), default=None)
     ue_records, cell_records = [], []
+    research_intervals = ResearchIntervalTracker()
     for indication in indications:
         stamp = indication["timestamp"]
         when = _unix(stamp)
@@ -234,8 +237,10 @@ def parse_flexric_log(text, trial_id, bandwidth_rb=106, model_versions=None, win
                                   "buffer": False},
                 "counter_epoch": 0, "counter_reset": False,
                 "e2": {"ran_ue_id": ue["ran_ue_id"], "measurements": measurements,
-                       "research": research, "service_model": "E2SM-KPM", **(model_versions or {})},
+                       "research": research, "timestamp_observed": indication["timestamp_observed"],
+                       "service_model": "E2SM-KPM", **(model_versions or {})},
             }
+            record["e2"]["research_interval"] = research_intervals.add(record)
             ue_records.append(record)
             per_ue.append(record)
         cell_metrics = indication["cell_measurements"]
