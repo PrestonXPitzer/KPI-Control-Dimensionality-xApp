@@ -32,7 +32,7 @@ DEFAULTS = {
                 "path_loss_db": 0.0, "noise_power_db": None, "prop_delay_ms": 0.0,
                 "forget_factor": 0.0, "offset": 0, "delay_spread_ns": 0.0,
                 "profile": [], "controller": "none", "controller_image": None},
-    "scenario": {"ue_count": 1},
+    "scenario": {"ue_count": 1, "sequential_attach": False},
     "mimo": {"profile": "siso", "tx_ports": 1, "rx_ports": 1, "max_dl_layers": 1, "max_ul_layers": 1,
              "csirs_enabled": False, "srs_enabled": False},
     "power_control": {"pusch_target_snr_db": None, "pucch_target_snr_db": None, "use_delta_mcs": False},
@@ -262,6 +262,8 @@ def load_config(source):
         raise ConfigError("channel.controller: rfsim_telnet requires a nonempty channel.profile")
     if type(config["scenario"]["ue_count"]) is not int or not 1 <= config["scenario"]["ue_count"] <= 100:
         raise ConfigError("scenario.ue_count must be an integer in [1, 100]")
+    if type(config["scenario"]["sequential_attach"]) is not bool:
+        raise ConfigError("scenario.sequential_attach must be a boolean")
     if config["mimo"]["profile"] not in ("siso", "2x2"):
         raise ConfigError("mimo.profile must be siso or 2x2")
     s = config["scheduler"]

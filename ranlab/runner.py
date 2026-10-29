@@ -602,9 +602,7 @@ def _run(config, directory, project, manifest):
         # UE registration and PDU traffic below also prove successful NG setup.
         rt.assert_running(CORE + (*ul_receivers, "oai-gnb"))
         traffic_names = tuple(traffic_service_name(i) for i in range(1, len(ue_names) + 1))
-        rt.up(*ue_names)
         all_services = (*CORE, *ul_receivers, "oai-gnb", *ue_names)
-        rt.assert_running(all_services)
 
         def attached(service):
             logs = rt.logs(service)
@@ -633,10 +631,31 @@ def _run(config, directory, project, manifest):
             return tuple(log.count(marker) for marker in milestones)
 
         ue_ips = {}
-        for ue_name in ue_names:
-            ue_ips[ue_name] = rt.wait(f"{ue_name} registration, PDU session, and tunnel address",
-                                      lambda name=ue_name: attached(name), all_services,
-                                      progress=lambda name=ue_name: attachment_progress(name))
+        if config["scenario"]["sequential_attach"]:
+            started_ues = []
+            for index, ue_name in enumerate(ue_names, 1):
+                rt.up(ue_name)
+                started_ues.append(ue_name)
+                live = (*CORE, *ul_receivers, "oai-gnb", *started_ues)
+                ue_ips[ue_name] = rt.wait(f"{ue_name} registration, PDU session, and tunnel address",
+                                          lambda name=ue_name: attached(name), live,
+                                          progress=lambda name=ue_name: attachment_progress(name))
+                if any(config["traffic"][direction].get("enabled", True) for direction in ("dl", "ul")):
+                    traffic_name = traffic_service_name(index)
+                    rt.up(traffic_name)
+                    address = ue_ips[ue_name]
+                    rt.wait(f"{ue_name} bidirectional data path",
+                            lambda name=traffic_name, ip=address: rt.execute(
+                                name, "ping", "-I", ip, "-c", "1", "-W", "2",
+                                "192.168.72.135", check=False).returncode == 0,
+                            (*live, traffic_name))
+        else:
+            rt.up(*ue_names)
+            rt.assert_running(all_services)
+            for ue_name in ue_names:
+                ue_ips[ue_name] = rt.wait(f"{ue_name} registration, PDU session, and tunnel address",
+                                          lambda name=ue_name: attached(name), all_services,
+                                          progress=lambda name=ue_name: attachment_progress(name))
         result["ue_ips"] = ue_ips
         if (config["e2"]["enabled"] and not config["e2"]["control"]["schedule"]
                 and config["e2"]["control"]["mode"] != "neural"):

@@ -10,6 +10,12 @@ from ranlab.deployment import render
 
 
 class ConfigTests(unittest.TestCase):
+    def test_sequential_attach_is_explicit_and_boolean(self):
+        self.assertFalse(load_config({})["scenario"]["sequential_attach"])
+        self.assertTrue(load_config({"scenario": {"sequential_attach": True}})["scenario"]["sequential_attach"])
+        with self.assertRaises(ConfigError):
+            load_config({"scenario": {"sequential_attach": 1}})
+
     def test_e2_mode_validation_and_legacy_controller_exclusion(self):
         self.assertFalse(load_config({})["e2"]["enabled"])
         self.assertTrue(load_config({"e2": {"enabled": True}})["e2"]["enabled"])

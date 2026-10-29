@@ -10,6 +10,7 @@ channel:
   seed: 1001
 scenario:
   ue_count: 6
+  sequential_attach: true
 traffic:
   dl:
     enabled: true
