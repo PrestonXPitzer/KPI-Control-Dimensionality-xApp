@@ -19,6 +19,18 @@ FLEXRIC_IMAGE = f"ranlab-flexric:{FLEXRIC_REVISION}-ranlab-rc-mac-dual-client-v1
 NEURAL_IMAGE = "ranlab-neural-sidecar:torch-cpu-v1"
 
 
+def e2_patch_fingerprints():
+    """Digests of the exact ordered patch inputs used by the E2 build."""
+    directory = ROOT / "vendor" / "e2"
+    names = {
+        "oai": ("oai-rc-control.patch", "oai-m1-telemetry.patch", "oai-m1-rlc-timing.patch"),
+        "flexric": ("flexric-rc-control.patch", "flexric-ack-outcome.patch",
+                    "flexric-neural-control.patch", "flexric-control-only.patch", "flexric-m1-telemetry.patch"),
+    }
+    return {kind: hashlib.sha256(b"".join((directory / name).read_bytes() for name in files)).hexdigest()[:12]
+            for kind, files in names.items()}
+
+
 def ue_service_name(index):
     return "oai-nr-ue" if index == 1 else f"oai-nr-ue{index}"
 

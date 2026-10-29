@@ -328,6 +328,8 @@ The MAC action is a private Ranlab E2SM-RC Style 2 extension (style 2, action 65
 
 The build also includes experimental private `RANLAB.*` KPM snapshots for scheduler-visible queues and selected cumulative scheduler counters. These patches are pending build and live validation; their precise semantics and missing fields are documented in the [schema dictionary](docs/online_rl/schema-v2.md).
 
+The runner checks image labels against the current ordered OAI and FlexRIC patch digests before starting an E2 trial. Rebuild both images after changing any tracked E2 patch.
+
 For a six-UE heterogeneous-DL telemetry smoke, run `python3 -m ranlab run --config examples/e2-m1-6ue-traffic.yaml`, then run `python3 scripts/check_m1_telemetry.py <trial-artifact-directory>`. The check covers selected recorded queue and grant fields; it is not a complete M1 validation.
 
 Artifacts include `near-rt-ric.log`, `kpm-xapp.log` (including action request/ack/readback and timing evidence), `oai-gnb.log`, `e2-control-events.jsonl`, and raw decoded `e2-indications.jsonl`. `ue-kpis.jsonl` and `cell-kpis.jsonl` contain the E2-derived schema-v2 records used by existing analysis commands; unavailable KPIs remain null. The gNB-log-derived equivalents are retained separately as `gnb-ue-kpis.jsonl` and `gnb-cell-kpis.jsonl`. UE identifiers in E2 records preserve the RAN UE ID and use a stable per-run logical ordering; RNTI is null because this KPM report does not carry it. A scheduled-action run is marked successful only if all requested epochs are acknowledged with exact readback and KPM indications overlap the measurement windows.

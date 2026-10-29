@@ -10,10 +10,26 @@ from ranlab.config import ConfigError, REVISION, load_config
 from ranlab.runner import (Runtime, TrialError, _run, apply_rfsim_impairment, attach_server_output,
                            collect, derived_kpis, run_trial, traffic_summary,
                            traffic_workers, verify_runtime_config, offered_rate_mbps,
-                           schedule_channel_profile)
+                           schedule_channel_profile, validate_e2_image_labels)
+from ranlab.config import E2_REVISION, FLEXRIC_REVISION, E2_CONTROL_REVISION
+from ranlab.deployment import e2_patch_fingerprints
 
 
 class RunnerTests(unittest.TestCase):
+    def test_e2_image_patch_digests_must_match_checkout(self):
+        digests = e2_patch_fingerprints()
+        gnb = {"org.ranlab.oai.revision": E2_REVISION,
+               "org.ranlab.e2.control.revision": E2_CONTROL_REVISION,
+               "org.ranlab.e2ap.version": "E2AP_V3", "org.ranlab.kpm.version": "KPM_V3_00",
+               "org.ranlab.e2.patch.digest": digests["oai"]}
+        ric = {"org.ranlab.flexric.revision": FLEXRIC_REVISION,
+               "org.ranlab.e2.control.revision": E2_CONTROL_REVISION,
+               "org.ranlab.e2.patch.digest": digests["flexric"]}
+        validate_e2_image_labels(gnb, ric, digests)
+        with self.assertRaises(TrialError):
+            validate_e2_image_labels({**gnb, "org.ranlab.e2.patch.digest": "stale"}, ric, digests)
+        with self.assertRaises(TrialError):
+            validate_e2_image_labels(gnb, {**ric, "org.ranlab.e2.patch.digest": None}, digests)
     def test_profile_requires_explicit_controller(self):
         with self.assertRaisesRegex(ConfigError, "requires channel.controller"):
             run_trial({"channel": {"model": "awgn", "snr_db": 64,

@@ -19,7 +19,7 @@ from .deployment import (CORE, SERVICES, dump_json, render, sha256,
                          ue_service_names, traffic_service_name,
                          ul_receiver_address, ul_receiver_service_names,
                          RFSIM_CONTROLLER_IMAGE, GNB_CONTROLLER_IMAGE,
-                         E2_GNB_IMAGE, FLEXRIC_IMAGE)
+                         E2_GNB_IMAGE, FLEXRIC_IMAGE, e2_patch_fingerprints)
 from .doctor import doctor
 from .metrics import build_v2_records, parse_metrics, ue_rnti_mapping
 from .dataset import active_config_snapshot, summarize_trial
@@ -32,6 +32,20 @@ UL_MAX_CONCURRENT_FLOWS = 2
 
 class TrialError(RuntimeError):
     pass
+
+
+def validate_e2_image_labels(gnb_labels, ric_labels, patch_digests):
+    """Reject stale images before starting an E2 experiment."""
+    expected_gnb = {"org.ranlab.oai.revision": E2_REVISION,
+                    "org.ranlab.e2.control.revision": E2_CONTROL_REVISION,
+                    "org.ranlab.e2ap.version": "E2AP_V3", "org.ranlab.kpm.version": "KPM_V3_00",
+                    "org.ranlab.e2.patch.digest": patch_digests["oai"]}
+    expected_ric = {"org.ranlab.flexric.revision": FLEXRIC_REVISION,
+                    "org.ranlab.e2.control.revision": E2_CONTROL_REVISION,
+                    "org.ranlab.e2.patch.digest": patch_digests["flexric"]}
+    if any(gnb_labels.get(key) != value for key, value in expected_gnb.items()) or any(
+            ric_labels.get(key) != value for key, value in expected_ric.items()):
+        raise TrialError("E2 images do not match pinned revisions, service-model versions, and current patch digests; run scripts/build-e2-images.sh")
 
 
 def offered_rate_mbps(control, ue_index):
@@ -561,13 +575,8 @@ def _run(config, directory, project, manifest):
             inspected["flexric"] = json.loads(rt.call(["docker", "image", "inspect", FLEXRIC_IMAGE]).stdout)[0]
             gnb_labels = inspected["e2_gnb"].get("Config", {}).get("Labels") or {}
             ric_labels = inspected["flexric"].get("Config", {}).get("Labels") or {}
-            if (gnb_labels.get("org.ranlab.oai.revision") != E2_REVISION
-                    or gnb_labels.get("org.ranlab.e2.control.revision") != E2_CONTROL_REVISION
-                    or gnb_labels.get("org.ranlab.e2ap.version") != "E2AP_V3"
-                    or gnb_labels.get("org.ranlab.kpm.version") != "KPM_V3_00"
-                    or ric_labels.get("org.ranlab.flexric.revision") != FLEXRIC_REVISION
-                    or ric_labels.get("org.ranlab.e2.control.revision") != E2_CONTROL_REVISION):
-                raise TrialError("E2 images do not match the pinned OAI/FlexRIC revisions and service-model versions; run scripts/build-e2-images.sh")
+            patch_digests = e2_patch_fingerprints()
+            validate_e2_image_labels(gnb_labels, ric_labels, patch_digests)
             if config["e2"]["control"]["mode"] == "neural":
                 inspected["neural_sidecar"] = json.loads(
                     rt.call(["docker", "image", "inspect", "ranlab-neural-sidecar:torch-cpu-v1"]).stdout)[0]

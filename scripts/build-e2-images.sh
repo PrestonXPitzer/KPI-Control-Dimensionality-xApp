@@ -8,6 +8,7 @@ flexric_revision="18c3325091ad6890a706ebb2bba38d3c0fb741e5"
 control_revision="ranlab-rc-mac-neural-v1"
 flexric_image_revision="ranlab-rc-mac-dual-client-v1"
 oai_control_patch_digest="$(cat "$repo_root/vendor/e2/oai-rc-control.patch" "$repo_root/vendor/e2/oai-m1-telemetry.patch" "$repo_root/vendor/e2/oai-m1-rlc-timing.patch" | sha256sum | cut -c1-12)"
+flexric_patch_digest="$(cat "$repo_root/vendor/e2/flexric-rc-control.patch" "$repo_root/vendor/e2/flexric-ack-outcome.patch" "$repo_root/vendor/e2/flexric-neural-control.patch" "$repo_root/vendor/e2/flexric-control-only.patch" "$repo_root/vendor/e2/flexric-m1-telemetry.patch" | sha256sum | cut -c1-12)"
 e2ap_version="E2AP_V3"
 kpm_version="KPM_V3_00"
 source_dir="$(mktemp -d "${TMPDIR:-/tmp}/ranlab-e2-oai.XXXXXX")"
@@ -63,6 +64,7 @@ sed -i "s|FROM ran-base:latest AS gnb-base|FROM ${base_image} AS gnb-base|; s|FR
 docker build --tag "$gnb_image" \
   --label "org.ranlab.oai.revision=${oai_revision}" \
   --label "org.ranlab.e2.control.revision=${control_revision}" \
+  --label "org.ranlab.e2.patch.digest=${oai_control_patch_digest}" \
   --label "org.ranlab.e2ap.version=${e2ap_version}" \
   --label "org.ranlab.kpm.version=${kpm_version}" \
   --file "$source_dir/oai/docker/Dockerfile.gNB.ubuntu" "$source_dir/oai"
@@ -71,6 +73,7 @@ docker build --tag "$flexric_image" \
   --build-arg "E2AP_VERSION=${e2ap_version}" --build-arg "KPM_VERSION=${kpm_version}" \
   --label "org.ranlab.flexric.revision=${flexric_revision}" \
   --label "org.ranlab.e2.control.revision=${control_revision}" \
+  --label "org.ranlab.e2.patch.digest=${flexric_patch_digest}" \
   --label "org.ranlab.xapp.control-isolation=separate-kpm-rc-clients" \
   --file "$source_dir/oai/openair2/E2AP/flexric/docker/Dockerfile.flexric.ubuntu" \
   "$source_dir/oai/openair2/E2AP/flexric" \
