@@ -87,7 +87,8 @@ The private `RANLAB.*` names are research extensions carried in E2SM-KPM,
 not standardized measurement names. Each UE's scheduler values are copied
 under the MAC scheduler lock and encoded afterward; they are sampled at the
 configured KPM reporting period (currently one second). The snapshot patch and
-monitor decoder have not yet been compiled or validated in a live episode.
+monitor decoder have been built and exercised for selected DL fields in the
+trial described in `m1-validation.md`; other fields need further validation.
 `NO_VALUE` is omitted from the numeric measurements and represented as null in
 `e2.research`. The source counter truncation and identity/reset ambiguity
 preclude deriving safe interval deltas without further lifecycle information.

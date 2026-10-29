@@ -21,9 +21,9 @@ The pending `vendor/e2/oai-m1-telemetry.patch` adds private `RANLAB.*` KPM
 measurements using bounded per-UE snapshots taken under the MAC scheduler
 lock. `vendor/e2/flexric-m1-telemetry.patch` handles missing values and
 unsigned counters in the monitor. The parser preserves these fields in
-`e2.research`; the patches have not yet been built or exercised in a live
-episode, so they are not confirmed telemetry. Field semantics and reset
-limitations are in `schema-v2.md`.
+`e2.research`. The patches have been built and selected DL fields have been
+observed in a six-UE traffic trial; the scope of that evidence is in
+`m1-validation.md`. Field semantics and reset limitations are in `schema-v2.md`.
 
 The patch also replaces the upstream UE-list-index baselines for RLC
 throughput and per-UE PRB percentage with RNTI and MAC-generation baselines.
@@ -37,8 +37,8 @@ timestamp or the wall clock moves backwards. It excludes SDUs without an
 arrival timestamp from the average. The KPM patch snapshots DRB 1 RLC data
 outside the scheduler lock and discards the RLC snapshot when a subsequent
 MAC-context generation check detects departure or RNTI reuse. It exposes HOL,
-buffer and AM byte counters as private measurements. The patches have not been
-validated in a build or live run; bearer reestablishment within an unchanged
+buffer and AM byte counters as private measurements. Those fields were observed
+in the recorded six-UE DL trial; bearer reestablishment within an unchanged
 MAC context is not independently identified.
 
 The gNB log parser consumes values actually emitted by OAI's periodic MAC statistics, not fields inferred from a service-model specification. DL/UL MCS and BLER are sampled OAI scheduler/link-adaptation statistics; BLER is OAI's moving estimator, not a recomputed initial-transmission ratio. HARQ round and error values are cumulative counters and deltas are null on first sample or detected counter reset. Goodput is OAI's EWMA in Mbps. LCID TX/RX byte values are the counters printed in the same stats block; the harness does not label them as queue occupancy.
