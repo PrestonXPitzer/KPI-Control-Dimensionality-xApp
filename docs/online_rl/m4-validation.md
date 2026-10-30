@@ -1,5 +1,14 @@
 # M4 scenario and replay validation record
 
+## Live six-UE fixed-channel smoke scenario, 2026-10-30
+
+Trial `ranlab-20261030-133523-0336933c` passed with six sequentially attached
+UEs, fixed AWGN at configured 64 dB SNR, and low offered DL/UL load of 0.05
+Mbps per UE. It collected 78 E2 KPM indications and completed all 12 DL/UL
+measurement flows with nonzero receiver bytes. This covers the low-load fixed-
+channel smoke scenario; the configured SNR remains an input, not measured
+SINR.
+
 ## Live six-UE heterogeneous channel profile replay, 2026-10-30
 
 - Replayed source artifact `artifacts/ranlab-20261030-053112-1abd03f9` with
@@ -32,13 +41,14 @@
 
 ## M4 result and boundary
 
-**The six-UE contention, heterogeneous traffic, channel-profile, stable E2
-logging, and config-verified replay paths are live-validated.** The channel
-profile replay and heterogeneous offered-rate replay are separate profiles;
+**The low-load fixed-channel smoke, six-UE contention, heterogeneous traffic,
+channel-profile, stable E2 logging, and config-verified replay paths are
+live-validated.** The channel profile and heterogeneous offered-rate replay
+are separate profiles;
 this record does not claim they were combined in one run. Configured RFsim
 channel values are settings, not measured SINR. These are finite trial
-episodes. A separate M3 trial has now validated the live Python-to-xApp bridge,
-five Python-driven E2 actions, and post-action observation timing; see
-`m3-validation.md`. Runner-managed restart/reset, private M1 telemetry in
-bridge observations, and selected-MCS reporting through the bridge remain M3
-gaps.
+episodes. Separate M3 trials validate the live Python-to-xApp bridge, five
+Python-driven E2 actions, post-action observation timing, and forwarding of
+private M1 telemetry including selected MCS; see `m3-validation.md`.
+Runner-managed restart/reset, live UE lifecycle events, and ten-UE online
+operation remain M3 gaps.

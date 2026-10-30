@@ -19,8 +19,9 @@ episode envelope. This envelope is distinct from persisted KPI schema v2:
 The client rejects missing required envelope fields and UE records without a
 logical ID, but it cannot prove that an xApp identity remains stable across
 reattachment. In the current live bridge, IDs are based on RAN UE IDs (or
-indication order when absent); join/departure events and an RNTI mapping are
-not forwarded. The wire format and lifecycle fields are in
+indication order when absent); sampled RNTI and MAC UE generation are included
+under `e2.research`, but join/departure events are not forwarded. The wire
+format and lifecycle fields are in
 [`bridge-protocol.md`](bridge-protocol.md). The bridge assigns monotonic
 nanosecond timestamps at the xApp KPM callback and preserves them through the
 bounded worker queue; these are indication callback/window boundaries, not

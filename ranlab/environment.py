@@ -136,11 +136,19 @@ class RanEnvironment:
         self._capabilities = caps
         return caps
 
-    def reset(self, seed=None):
-        """Attach to a new runner-started episode; this does not reset OAI/RF state."""
+    def reset(self, seed=None, timeout_s=10.0):
+        """Attach to a new runner-started episode; this does not reset OAI/RF state.
+
+        ``timeout_s`` bounds the wait for a first fresh KPM report. A timeout
+        may be retried until this client has successfully attached.
+        """
         if seed is not None and (type(seed) is not int or seed < 0):
             raise ValueError("seed must be a non-negative integer or None")
-        response = self._rpc({"type": "reset", "seed": seed})
+        if (isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or
+                not math.isfinite(timeout_s) or timeout_s <= 0):
+            raise ValueError("timeout_s must be finite and positive")
+        response = self._rpc({"type": "reset", "seed": seed, "timeout_s": float(timeout_s)},
+                             timeout_s=float(timeout_s) + 1)
         observation = _validate_observation(response.get("observation"))
         if (self._episode_id is not None and observation["episode_id"] == self._episode_id and
                 observation["trial_id"] == self._trial_id):

@@ -1,11 +1,9 @@
-"""Deterministic feature views over Ranlab schema-v2 KPI records.
-
-This is an offline/adapter utility.  It does not imply that the current E2
-xApp can provide a live Python observation stream.
-"""
+"""Deterministic feature views over Ranlab observations and KPI records."""
 from __future__ import annotations
 
 import math
+
+from .e2_kpm import RESEARCH_MEASUREMENTS
 
 
 CELL_FEATURES = (
@@ -26,10 +24,19 @@ UE_FEATURES = (
     ("ul.allocated_prbs", ("ul", "allocated_prbs")),
     ("goodput_mbps.dl", ("mac_goodput_mbps", "dl")),
     ("goodput_mbps.ul", ("mac_goodput_mbps", "ul")),
+) + tuple(
+    (f"e2.research.{name}", ("e2", "research", name))
+    for name in dict.fromkeys(RESEARCH_MEASUREMENTS.values())
 )
 
 
 def _read_path(record, path):
+    if path and isinstance(path[0], tuple):
+        for candidate in path:
+            value = _read_path(record, candidate)
+            if value is not None:
+                return value
+        return None
     value = record
     for key in path:
         if not isinstance(value, dict):
@@ -89,7 +96,21 @@ class ObservationFlattener:
         values, mask, names = [], [], []
 
         def append(record, feature, path, prefix):
+            if feature == "aggregate_goodput_mbps.dl":
+                path = (("aggregate_goodput_mbps", "dl"), ("goodput_mbps", "dl"))
+            elif feature == "aggregate_goodput_mbps.ul":
+                path = (("aggregate_goodput_mbps", "ul"), ("goodput_mbps", "ul"))
+            elif feature == "goodput_mbps.dl":
+                path = (("mac_goodput_mbps", "dl"), ("dl", "goodput_mbps"))
+            elif feature == "goodput_mbps.ul":
+                path = (("mac_goodput_mbps", "ul"), ("ul", "goodput_mbps"))
             value = _read_path(record, path) if isinstance(record, dict) else None
+            if feature.startswith("e2.research.") and isinstance(record, dict):
+                field = feature.removeprefix("e2.research.")
+                e2 = record.get("e2")
+                validity = e2.get("validity") if isinstance(e2, dict) else None
+                if isinstance(validity, dict) and validity.get(field) is not True:
+                    value = None
             names.append(prefix + feature)
             values.append(0.0 if value is None else value)
             mask.append(value is not None)

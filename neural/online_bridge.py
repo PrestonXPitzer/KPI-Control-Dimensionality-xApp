@@ -56,7 +56,7 @@ class OnlineBridge:
         self._last_report_ns = None
         self._observation = None
         self._pending = None
-        self._closed = False
+        self._reset_attached = False
 
     @property
     def capabilities(self):
@@ -91,8 +91,6 @@ class OnlineBridge:
                 raise ValueError("xApp report contains missing or duplicate UE identity")
             identities.add(identity)
         with self._condition:
-            if self._closed:
-                return {"action": None, "closed": True}
             previous = self._last_report_ns
             if previous is not None and now <= previous:
                 raise ValueError("xApp report timestamp is duplicate or out of order")
@@ -149,9 +147,9 @@ class OnlineBridge:
         if request_type == "step":
             return self._step(request)
         if request_type == "close":
-            with self._condition:
-                self._closed = True
-                self._condition.notify_all()
+            # The wire protocol uses one TCP connection per request, so close
+            # releases no persistent client resource. In particular, it must
+            # not close the shared xApp broker or affect another controller.
             return {"closed": True}
         raise ValueError(f"unsupported request type: {request_type}")
 
@@ -159,13 +157,15 @@ class OnlineBridge:
         seed = request.get("seed")
         if seed is not None and (type(seed) is not int or seed < 0):
             raise ValueError("seed must be a non-negative integer or None")
+        timeout_s = request.get("timeout_s", 10.0)
         with self._condition:
-            if self._observation is not None:
+            if self._reset_attached:
                 raise RuntimeError("reset requires the trial supervisor to stop and restart OAI/FlexRIC")
             # Reset attaches to the episode the runner just started. Require a
             # report newer than the reset request so the first state is not a
             # cached sample from before the controller connected.
-            observation = self._wait_report_locked(self._sequence, 10.0, True)
+            observation = self._wait_report_locked(self._sequence, timeout_s, True)
+            self._reset_attached = True
             return {"observation": observation, "info": {"episode_status": "running",
                     "reset_scope": "attach_new_trial", "seed_applied": False}}
 
@@ -173,14 +173,11 @@ class OnlineBridge:
         if isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or not math.isfinite(timeout_s) or timeout_s <= 0:
             raise ValueError("timeout_s must be finite and positive")
         deadline = time.monotonic() + timeout_s
-        while not self._closed and (self._observation is None or
-              self._sequence < after_sequence + int(bool(fresh))):
+        while self._observation is None or self._sequence < after_sequence + int(bool(fresh)):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError("timed out waiting for a fresh E2 KPM report")
             self._condition.wait(remaining)
-        if self._closed:
-            raise RuntimeError("online bridge is closed")
         return self._observation
 
     def _wait_report(self, after_sequence, timeout_s, fresh):
@@ -202,8 +199,6 @@ class OnlineBridge:
             raise ValueError("step request_id is required")
         deadline = time.monotonic() + duration_ms / 1000 + 10
         with self._condition:
-            if self._closed:
-                raise RuntimeError("online bridge is closed")
             if self._pending is not None:
                 raise RuntimeError("another E2 action is still pending")
             if self._sequence < after_sequence:

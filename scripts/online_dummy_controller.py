@@ -56,7 +56,17 @@ def main() -> int:
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(min(2.0, max(0, deadline - time.monotonic())))
-        observation, reset_info = env.reset()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise EnvironmentError("timed out waiting for the first fresh E2 KPM report")
+            try:
+                observation, reset_info = env.reset(timeout_s=min(10.0, remaining))
+                break
+            except EnvironmentError as exc:
+                if "timed out waiting for a fresh E2 KPM report" not in str(exc):
+                    raise
+                time.sleep(min(0.2, max(0, deadline - time.monotonic())))
         log.record_observation(observation)
         print(json.dumps({"event": "reset", "observation": observation,
                           "info": reset_info}, separators=(",", ":")), flush=True)

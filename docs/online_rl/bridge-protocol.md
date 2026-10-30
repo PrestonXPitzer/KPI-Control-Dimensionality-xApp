@@ -16,8 +16,9 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
   scope, and application evidence level. Each action descriptor includes
   `supported`, `min`, `max`, `unit`, `scope`, `dynamic`, and
   `expected_latency_ms`.
-* `reset`: attach to a newly started trial and wait for a KPM report newer than
-  the reset request. It must not claim to reset OAI protocol or RF state unless
+* `reset`: attach to a newly started trial and wait up to `timeout_s` (default
+  10 seconds) for a KPM report newer than the reset request. A timed-out attach
+  may be retried until one reset succeeds. It must not claim to reset OAI protocol or RF state unless
   the stack was actually restarted. Response contains `observation` and optional `info`. Once an
   episode has been established, a reset response must change the episode or
   trial ID; the Python client rejects the same pair so a bridge cannot present
@@ -28,8 +29,10 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
   fresh aggregate report or an explicit timeout/error.
 * `step`: submit a complete action snapshot, requested post-application
   `duration_ms`, and `after_sequence_id`. Return an observation and lifecycle `info`.
-* `close`: release this controller session; it does not implicitly stop the
-  shared simulation unless explicitly configured by the bridge.
+* `close`: acknowledge that the controller has finished. Each request uses a
+  separate TCP connection, and the broker is shared by the xApp and any later
+  controller connection. Therefore `close` does not stop the broker, xApp, or
+  simulation; the trial supervisor owns their lifecycle.
 
 ## Observation envelope
 
@@ -37,11 +40,11 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
 `timestamp_ns`, `interval_start_ns`, and `interval_end_ns`, a `cell` record,
 `ues` records, `channel_state`, `traffic_state`, and a `validity` mapping.
 KPI fields follow schema-v2 names where available. Missing values remain null;
-`validity` records availability/reasons. The live xApp currently derives
-`ue.logical_id` from RAN UE ID where available, falling back to an indication
-slot; it does not yet forward current RNTI/E2 identity separately or publish
-join/departure events. Therefore, the schema's UE identity fields must not be
-read as a validated lifetime mapping. Reports with duplicate sequence IDs,
+`validity` records availability/reasons. The live xApp derives `ue.logical_id`
+from RAN UE ID where available, falling back to an indication slot. It also
+forwards sampled RNTI and MAC UE generation under `e2.research`, but does not
+publish join/departure events or provide a validated subscriber lifetime
+mapping. Reports with duplicate sequence IDs,
 missing logical IDs, or stale intervals cannot be returned as fresh
 observations.
 
@@ -85,12 +88,15 @@ Python; action requests and logging should use bounded queues and worker
 context. The xApp implementation uses a two-entry bounded queue of
 deep-copied Format-3 messages, dropping the newest report if full.
 
-The current bridge forwards per-UE DL/UL goodput and PRB percentage plus mean
-RLC SDU delay, and cell active-UE count and aggregate goodput. Channel settings
-come from configuration and measured SINR remains unavailable. It does not yet
-forward private `RANLAB.*` queue, HOL, BSR, HARQ, scheduler-decision, or
-resource counters, nor actual selected MCS. Ten-UE online operation and live
-UE join/departure/reattachment are not validated.
+The bridge forwards the standard DL/UL goodput, PRB percentage, and mean RLC
+SDU delay, along with private `RANLAB.*` queue, HOL, BSR, HARQ,
+scheduler-decision, and resource measurements under `ues[].e2.research`; their
+availability and validity are preserved under `ues[].e2.validity`. Actual
+DL/UL selected MCS and MCS histograms are reported under `ues[].e2.research`;
+frame/slot identifiers are not currently reported. Channel settings come from
+configuration and measured SINR remains unavailable.
+Ten-UE online operation and live UE join/departure/reattachment are not
+validated.
 
 The Python client also rejects duplicate logical UE IDs, out-of-order reports,
 step windows overlapping the preceding observation, and step timing metadata

@@ -220,9 +220,14 @@ this as slot-level synchronization. A live six-UE run completed five external
 actions with exact E2 readback and post-action observation windows; see the
 [M3 validation record](docs/online_rl/m3-validation.md). Reset still attaches
 to a runner-started trial and cannot restart it or apply the seed. The bridge
-currently forwards goodput, PRB percentage, mean RLC delay, active UE count,
-and configured channel values; private M1 telemetry and selected MCS are not
-yet included in its live observation payload.
+implementation now maps private `RANLAB.*` values into `ues[].e2.research`
+with per-field validity under `ues[].e2.validity`, and the observation
+flattener includes those fields in deterministic feature order. That expanded
+payload was validated in the later live six-UE run: five actions had exact
+readback, and selected MCS confirmed the cap across all six UEs. Frame/slot
+identifiers remain unavailable. Reset accepts an optional `timeout_s`, and the
+example controller retries only first-report timeouts up to its connection
+deadline.
 
 The fixed-action client `scripts/online_dummy_controller.py` records
 reset/step data without introducing a neural policy or reward.

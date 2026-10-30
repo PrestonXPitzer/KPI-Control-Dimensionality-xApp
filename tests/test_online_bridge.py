@@ -84,6 +84,22 @@ class OnlineBridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "stop and restart"):
             bridge.dispatch({"type": "reset", "seed": None})
 
+    def test_reset_can_retry_after_wait_timeout_until_first_attach_succeeds(self):
+        bridge = OnlineBridge("trial-1", 2)
+        with self.assertRaisesRegex(TimeoutError, "fresh E2 KPM report"):
+            bridge.dispatch({"type": "reset", "timeout_s": 0.01})
+        result = {}
+        waiter = threading.Thread(target=lambda: result.update(
+            bridge.dispatch({"type": "reset", "timeout_s": 0.5})))
+        waiter.start()
+        time.sleep(0.02)
+        bridge.publish_report(report())
+        waiter.join(1)
+        self.assertFalse(waiter.is_alive())
+        self.assertEqual(result["observation"]["sequence_id"], 1)
+        with self.assertRaisesRegex(RuntimeError, "stop and restart"):
+            bridge.dispatch({"type": "reset", "timeout_s": 0.1})
+
     def test_step_waits_for_e2_readback_and_nonoverlapping_fresh_report(self):
         bridge = OnlineBridge("trial-1", 2)
         bridge.publish_report(report())
@@ -133,6 +149,14 @@ class OnlineBridgeTests(unittest.TestCase):
         stale["source_monotonic_ns"] = 99
         with self.assertRaisesRegex(ValueError, "duplicate or out of order"):
             bridge.publish_report(stale)
+
+    def test_close_acknowledges_controller_without_closing_shared_broker(self):
+        bridge = OnlineBridge("trial-1", 2)
+        self.assertEqual(bridge.dispatch({"type": "close"}), {"closed": True})
+        bridge.publish_report(report())
+        observation = bridge.dispatch({"type": "observe", "after_sequence_id": -1,
+                                       "timeout_s": 0.1, "fresh": True})["observation"]
+        self.assertEqual(observation["sequence_id"], 1)
 
 
 if __name__ == "__main__":

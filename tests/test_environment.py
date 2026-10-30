@@ -89,13 +89,29 @@ class EnvironmentTests(unittest.TestCase):
 
     def test_reset_observe_step_and_capabilities(self):
         with self.make_env() as env:
-            obs, _ = env.reset(seed=42)
+            obs, _ = env.reset(seed=42, timeout_s=3)
             self.assertEqual(obs["episode_id"], "ep-1")
             self.assertEqual(env.capabilities()["control_transport"], "e2")
             next_obs, info = env.step(ACTION, duration_ms=500)
             self.assertEqual(next_obs["sequence_id"], 2)
             self.assertEqual(info["applied_action"], ACTION)
             self.assertEqual(env.observe()["sequence_id"], 3)
+
+    def test_reset_timeout_is_validated_and_sent_to_bridge(self):
+        env = self.make_env()
+        try:
+            with self.assertRaises(ValueError):
+                env.reset(timeout_s=float("inf"))
+            response = env._rpc
+            captured = {}
+            def capture(message, *, timeout_s=None):
+                captured.update(message)
+                return response(message, timeout_s=timeout_s)
+            env._rpc = capture
+            env.reset(timeout_s=2.5)
+            self.assertEqual(captured["timeout_s"], 2.5)
+        finally:
+            env.close()
 
     def test_reset_rejects_bridge_response_without_a_new_episode_or_trial(self):
         env = self.make_env()

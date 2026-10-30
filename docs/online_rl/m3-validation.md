@@ -45,18 +45,54 @@ the caller must stop and restart the trial externally. The live run therefore
 validates attach/reset, fresh `observe()`, repeated `step()`, and `close()`,
 but not runner-managed restart-based reset.
 
-The current bridge observation is intentionally narrower than the private M1
-telemetry schema: per UE it forwards DL/UL goodput, PRB percentage, and mean
-RLC SDU delay; cell state includes active UE count and aggregate goodput.
-Channel values are configured inputs, and measured SINR is explicitly
-unavailable. Private `RANLAB.*` queue, HOL, BSR, HARQ, scheduler-decision,
-and resource counters are not yet forwarded by this bridge. The bridge also
-does not forward actual selected MCS or frame/slot identifiers, so the M3 run
-proves E2 action acknowledgement and effective-value readback, not a selected-
-MCS effect or slot-level timing.
+This completed run's bridge observation was narrower than the private M1
+telemetry schema. The later follow-up below validates the expanded private
+payload. Channel values are configured inputs, and measured SINR is explicitly
+unavailable. The bridge does not report frame/slot IDs, so these runs do not
+prove slot-level timing.
 
-The UE keys in this run were derived from RAN UE IDs. The bridge does not yet
-publish authoritative UE join/departure and reattachment events; the live
-identity lifecycle is therefore not validated. Ten-UE online operation is
-also unverified. Separate static M4 traffic, channel-profile, and replay
-validation is recorded in `m4-validation.md`.
+The UE keys in this run were derived from RAN UE IDs. The expanded payload
+also includes the current numeric RNTI and MAC UE generation under
+`e2.research`, but does not publish authoritative join/departure or
+reattachment events; full live identity lifecycle remains unvalidated.
+Ten-UE online operation is also unverified. Separate static M4 traffic,
+channel-profile, and replay validation is recorded in `m4-validation.md`.
+
+## Expanded telemetry follow-up attempt, 2026-10-30
+
+Trial `ranlab-20261030-145010-b3e8533b` used an image containing the expanded
+private-measurement bridge patch. Its xApp logs contain repeated
+`RANLAB_BRIDGE_REPORT` entries, but the trial ended with
+`Online xApp produced no acknowledged E2SM-RC action`; the external controller
+timed out waiting for a fresh report during initial reset. This attempt is not
+counted as end-to-end M3 validation. Reset now accepts a bounded wait timeout,
+can be retried until the first successful attach, and the dummy controller
+retries only a fresh-report timeout. The controller `close` request now
+acknowledges the client without closing the shared broker. The successful
+follow-up run below validates these changes.
+
+## Live six-UE expanded telemetry and control run, 2026-10-30
+
+Trial `ranlab-20261030-145741-da630b6f` passed with six attached UEs,
+172 E2 KPM indications, 516 per-UE KPM records, and clean Compose teardown.
+An independent `scripts/online_dummy_controller.py` process attached with
+`reset()`, logged six cell observations (initial plus five steps), 36 UE rows,
+and five actions, then closed normally. Each UE row contained all 134 mapped
+private research measurements and matching per-field validity. Across the
+persisted rows, unavailable measurements were null and had a false validity
+flag; the flattener regression test also verifies that a numeric value with a
+false validity flag is masked.
+
+All five actions were E2-acknowledged with exact scheduler readback. For each
+step, the returned observation began 988–1,995 ms after the effective
+timestamp, exceeding the requested 500 ms. The observations exposed actual
+`dl_last_mcs` values: the two cap-4 actions were followed by MCS 4 for all six
+UEs, while cap-20 actions returned values at or below 20. This directly
+confirms the bridge forwarded the selected-MCS telemetry needed to observe the
+control effect. Frame/slot synchronization remains unavailable. The latest
+trial demonstrates first-report retry and close behavior in operation; a
+second controller attaching after close is covered by a broker unit test.
+
+The saved online logs are in `artifacts/online-m3-telemetry-6/`. Runner-managed
+restart/reset, live UE lifecycle events, and ten-UE online operation remain
+unverified.
