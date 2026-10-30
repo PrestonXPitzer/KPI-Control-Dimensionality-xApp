@@ -1,5 +1,33 @@
 # M1 telemetry validation record
 
+## Six-UE heterogeneous DL with MCS and delay histograms, 2026-10-30
+
+- Build: `scripts/build-e2-images.sh` completed from the pinned OAI and FlexRIC
+  revisions. OAI patch digest `84be61e559a0`; FlexRIC patch digest
+  `071b0f18b5f7`. The runner verified both image labels against these digests.
+- Trial: `python3 -m ranlab run --config examples/e2-m1-6ue-traffic.yaml`.
+  Artifact directory: `artifacts/ranlab-20261030-032942-fe913f12` (local and
+  excluded from Git). Result: passed and stack teardown completed.
+- `python3 scripts/check_m1_telemetry.py <artifact-directory>` passed for six
+  simultaneous UE contexts. Each had 35 valid measurement intervals, changing
+  DRB 1 queue samples, actual grants, and delay-histogram counts. In every
+  valid interval, the sum of all 32 DL and UL MCS bins equaled the sum of the
+  four round grant counters in that direction, including retransmission grants.
+- Across the measured intervals, each UE reported 6,527–9,906 DL grants,
+  581–653 UL grants, and 14,676–57,091 completed-SDU delay-bin counts. These
+  counts prove the new distributions reached Python; they do not establish
+  accuracy against an independent delay clock. The DL traffic profile was
+  heterogeneous at 2, 4, 5, 6, 8, and 8 Mbps.
+- `python3 -m ranlab.m1_validation <artifact-directory>` passed for all six
+  service RNTIs. Per-UE RLC arrival bytes tracked the corresponding iperf
+  receiver bytes with ratios 1.0618–1.0621. This is correlation across
+  different layers and windows, not byte-for-byte equivalence.
+- DL HARQ outcomes were mostly ACKs; two UEs each had one NACK. Their grant
+  histograms exceeded resolved feedback by 13 and 14 grants respectively,
+  demonstrating that outstanding grants remain unresolved instead of being
+  counted as successes. This nominal high-SNR run did not exercise DTX,
+  unreliable feedback, or a final transport-block discard path.
+
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 
 - Build: `scripts/build-e2-images.sh` completed with E2AP V3 and KPM V3.00.
@@ -25,8 +53,10 @@ AMF reported a missing SMF session URI. The successful run used sequential
 attachment and checked each UE's data path before starting the next one.
 
 This validates only the measured subset under one traffic and channel setup.
-M1 is **not complete**: the newly added MCS and delay histograms and distinct
-DL ACK/NACK/DTX counters are not yet live validated. Several HARQ and arrival
-semantics and independent bearer lifecycle/reset tracking remain incomplete.
-UL traffic and impaired-link feedback need controlled live validation. The
-Python online bridge and M2 controls are separate, still-unfinished work.
+M1 is **not complete**. The live run validates MCS grant distributions,
+nonempty RLC delay histograms, and nominal ACK/NACK accounting, but does not
+validate DTX/unreliable feedback or final HARQ discard. Independent timing
+ground truth for the delay bins, UL traffic and BSR behavior, and RLC bearer
+reestablishment within a MAC UE generation still need validation. Keep
+unobservable UL arrivals unavailable. The Python online bridge and M2 controls
+are separate, still-unfinished work.

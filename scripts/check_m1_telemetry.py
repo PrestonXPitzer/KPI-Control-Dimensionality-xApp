@@ -31,6 +31,8 @@ def check(directory, expected_ues):
               "distinct_ue_contexts": len(by_identity) >= expected_ues,
               "simultaneous_ues": any(len(ues) >= expected_ues for ues in by_report.values())}
     details = {}
+    all_mcs_match_grants = True
+    all_delay_histograms_observed = True
     for identity, rows in sorted(by_identity.items()):
         intervals = [row["e2"].get("research_interval", {}) for row in rows]
         snapshots = [row["e2"]["research"] for row in rows]
@@ -38,15 +40,42 @@ def check(directory, expected_ues):
                               for interval in intervals)
         valid = [sample.get("dl_rlc_buffer_bytes") for sample in snapshots
                  if sample.get("dl_rlc_buffer_bytes") is not None]
+        valid_intervals = [item.get("counter_deltas", {}) for item in intervals
+                           if item.get("status") == "valid"]
+
+        def histogram_matches_grants(direction):
+            for delta in valid_intervals:
+                mcs = [delta.get(f"{direction}_mcs_{index:02d}") for index in range(32)]
+                grants = [delta.get(f"{direction}_round_{index}") for index in range(4)]
+                if any(type(value) is not int for value in mcs + grants):
+                    return False
+                if sum(mcs) != sum(grants):
+                    return False
+            return bool(valid_intervals)
+
+        dl_mcs_match = histogram_matches_grants("dl")
+        ul_mcs_match = histogram_matches_grants("ul")
+        delay_histogram_count = sum(
+            delta.get(f"dl_rlc_delay_bin_{index:02d}") or 0
+            for delta in valid_intervals for index in range(12))
+        all_mcs_match_grants &= dl_mcs_match and ul_mcs_match
+        all_delay_histograms_observed &= delay_histogram_count > 0
         details[str(identity)] = {"samples": len(rows), "valid_queue_samples": len(valid),
                                   "queue_changed": len(set(valid)) > 1,
                                   "dl_new_grants": positive_grants,
                                   "mcs_samples": sum(sample.get("dl_last_mcs") is not None
-                                                     for sample in snapshots)}
+                                                     for sample in snapshots),
+                                  "valid_intervals": len(valid_intervals),
+                                  "dl_mcs_bins_match_grants": dl_mcs_match,
+                                  "ul_mcs_bins_match_grants": ul_mcs_match,
+                                  "dl_rlc_delay_histogram_count": delay_histogram_count}
     active = [item for item in details.values() if item["samples"] >= 2 and
               item["valid_queue_samples"] >= 2 and item["dl_new_grants"] > 0 and item["mcs_samples"] > 0]
     checks["ues_with_queue_and_actual_grants"] = len(active) >= expected_ues
     checks["at_least_one_queue_changed"] = any(item["queue_changed"] for item in active)
+    checks["mcs_histograms_match_grants"] = len(by_identity) >= expected_ues and all_mcs_match_grants
+    checks["dl_rlc_delay_histograms_observed"] = (len(by_identity) >= expected_ues and
+                                                   all_delay_histograms_observed)
     return {"status": "passed" if all(checks.values()) else "failed", "checks": checks,
             "ue_contexts": details,
             "scope": "Limited captured-telemetry smoke check; not complete M1 validation."}

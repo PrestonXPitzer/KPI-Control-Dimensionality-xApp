@@ -25,6 +25,10 @@ count, including for multi-label distributions. The parser preserves these field
 `e2.research`. The patches have been built and selected DL fields have been
 observed in a six-UE traffic trial; the scope of that evidence is in
 `m1-validation.md`. Field semantics and reset limitations are in `schema-v2.md`.
+The 2026-10-30 six-UE build also live-validated the DL/UL MCS grant
+distributions against grant-round counters and observed nonzero bounded DL RLC
+SDU delay histograms for every UE. This evidence covers nominal DL traffic;
+feedback loss paths, independent delay ground truth, and UL load remain open.
 
 The patch also replaces the upstream UE-list-index baselines for RLC
 throughput and per-UE PRB percentage with RNTI and MAC-generation baselines.
@@ -44,7 +48,7 @@ MAC context is not independently identified.
 
 The gNB log parser consumes values actually emitted by OAI's periodic MAC statistics, not fields inferred from a service-model specification. DL/UL MCS and BLER are sampled OAI scheduler/link-adaptation statistics; BLER is OAI's moving estimator, not a recomputed initial-transmission ratio. HARQ round and error values are cumulative counters and deltas are null on first sample or detected counter reset. Goodput is OAI's EWMA in Mbps. LCID TX/RX byte values are the counters printed in the same stats block; the harness does not label them as queue occupancy.
 
-The E2 parser stores each decoded KPM field with its received unit, scope, timestamp, and raw line. Confirmed mappings in the parser include `DRB.UEThpDl`, `DRB.UEThpUl`, `L1M.SS-RSRP`, `MR.NRScSSSINR`, `RRU.PrbTotDl`, and `RRU.PrbTotUl` when present in an indication. E2 mapping does not populate MCS, queue depth, HOL delay, CQI, PHR, HARQ outcomes, per-UE PRB grants, or frame/slot timestamps; those values remain unavailable. KPM collection is once per second and uses wall-clock indication timestamps, so it cannot establish exact scheduler action boundaries.
+The standard E2 parser stores each decoded KPM field with its received unit, scope, timestamp, and raw line. Confirmed mappings include `DRB.UEThpDl`, `DRB.UEThpUl`, `L1M.SS-RSRP`, `MR.NRScSSSINR`, `RRU.PrbTotDl`, and `RRU.PrbTotUl` when present in an indication. These standard fields do not populate MCS, queue depth, HOL delay, CQI, PHR, HARQ outcomes, per-UE PRB grants, or frame/slot timestamps; the separate private Ranlab KPM snapshots supply only the fields catalogued above. KPM collection is once per second and uses wall-clock indication timestamps, so it cannot establish exact scheduler action boundaries.
 
 Logical UE IDs from gNB logs are associated with UE service order using startup RNTI logs. E2 records assign logical IDs using sorted RAN UE IDs observed across the parsed trial. The current offline mapping is stable for a completed capture, but is not an episode-lifetime join/leave tracker and does not resolve reattachments to the same UE identity.
 
@@ -80,7 +84,7 @@ The current E2 xApp reads a complete action schedule from a file. It discovers t
 
 ## Missing measurements and limitations
 
-Not currently exposed: RLC queue bytes/HOL age and arrival rates; BSR value and age; scheduled-but-undelivered bytes; actual DL/UL PRB-symbol allocations, grants, transport-block size distributions, eligibility/starvation counts; ACK/NACK/DTX and CRC outcome denominators; HARQ round distributions and retransmission resource cost; RLC SDU delay and quantiles; measured UL SINR, CSI/CQI and report age; cell scheduling-opportunity denominators; and a stable live UE identity map. Traffic offered rate is known from experiment configuration, not a gNB observation. The RFsim AWGN configuration is not an instantaneous measured SINR.
+Remaining P0 gaps include final HARQ discard accounting, independently verified delay accuracy, controlled UL traffic/BSR validation, and bearer reset tracking within a MAC UE generation. The current M1 record documents tested and untested fields. P1 gaps include cell scheduling-opportunity denominators, measured UL SINR, CSI/CQI report age, and a stable live UE identity map. Traffic offered rate is known from experiment configuration, not a gNB observation. The RFsim AWGN configuration is not an instantaneous measured SINR.
 
 E2 service model and xApp changes are patch artifacts applied during image construction; the checkout at `../openairinterface5g` is a separate upstream working tree and does not contain the Ranlab patch set. On 2026-10-29 Docker Desktop was reachable and `ranlab doctor` passed, but its daemon had no images or containers; a successful doctor check alone does not establish a working deployment or live E2 episode.
 
@@ -89,7 +93,7 @@ E2 service model and xApp changes are patch artifacts applied during image const
 | Priority | Change | Feasibility / dependency |
 |---|---|---|
 | P0 | Add a versioned live observation/identity model and masked deterministic flattening | Python-only; the flattening utility is implemented in `ranlab/observation.py`. |
-| P0 | Add bounded OAI scheduler snapshots/counters for queues, grants, HARQ and delay; transport over KPM or a namespaced E2SM extension | Requires extending the pinned OAI patch set and FlexRIC decoder; each field must be traced to a populated source. Medium/high effort. |
+| P0 | Complete M1 validation and close remaining HARQ, delay, UL/BSR, and bearer-lifecycle gaps | Private bounded OAI snapshots and FlexRIC KPM decoding are built. Continue with controlled live cases and field-specific source/denominator checks; see `m1-validation.md`. |
 | P0 | Add xApp request IPC, request IDs, bounded queues, duplicate/stale rejection, action receipts, and concurrent KPM receive | Python client/protocol contract are implemented in-repo; the FlexRIC C listener, queue, E2-thread integration, build, and live validation remain outstanding. Medium/high effort. |
 | P0 | Per-UE weights and MCS caps with stable UE identity and scheduler-boundary application | Requires scheduler changes and identity lifecycle hooks; currently unsupported. High effort. |
 | P1 | Complete `RanEnvironment` lifecycle/streaming API and non-overlapping monotonic measurement windows over the bridge | Synchronous client methods and schema checks are implemented; streaming iterator/callback, bridge implementation, and episode process lifecycle depend on the C IPC work above. |
