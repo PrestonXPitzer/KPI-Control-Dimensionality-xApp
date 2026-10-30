@@ -42,13 +42,22 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
 
 `schema_version: 1` contains `episode_id`, `trial_id`, monotonic `sequence_id`,
 `timestamp_ns`, `interval_start_ns`, and `interval_end_ns`, a `cell` record,
-`ues` records, `channel_state`, `traffic_state`, and a `validity` mapping.
+`ues` records, `ue_events`, `channel_state`, `traffic_state`, and a `validity` mapping.
 KPI fields follow schema-v2 names where available. Missing values remain null;
 `validity` records availability/reasons. The live xApp derives `ue.logical_id`
-from RAN UE ID where available, falling back to an indication slot. It also
-forwards sampled RNTI and MAC UE generation under `e2.research`, but does not
-publish join/departure events or provide a validated subscriber lifetime
-mapping. Reports with duplicate sequence IDs,
+from the E2 RAN UE ID. The broker maps those episode-local source IDs to
+non-recycled logical IDs, keeps `e2_ue_id`, and adds
+`attachment_generation`. It emits `joined`, `departed`, and `reattached` events
+with logical ID, E2 UE ID, RNTI when available, generation, and monotonic event
+time. A UE missing from one report is retained; departure is emitted after it
+is absent from two consecutive reports. If the same E2 UE ID returns, it is
+reattached to the same logical ID with an incremented generation. A new E2 UE
+ID cannot be proven to represent a previously seen subscriber, so it receives
+a new logical ID. Sampled RNTI and MAC UE generation remain available under
+`e2.research`. The broker retains lifecycle events across reports so a client
+that attaches after initial UE registration still receives the initial
+`joined` events on reset; subsequent `observe` and `step` responses include
+events newer than the caller's sequence cursor. Reports with duplicate sequence IDs,
 missing logical IDs, or stale intervals cannot be returned as fresh
 observations.
 
@@ -100,8 +109,10 @@ DL/UL selected MCS and MCS histograms are reported under `ues[].e2.research`;
 frame/slot identifiers are not currently reported. Channel settings come from
 configuration and measured SINR remains unavailable.
 Ten-UE online operation is live validated. Live UE join/departure/reattachment
-events are not yet forwarded; current identity evidence covers UE IDs, RNTIs,
-and process-local generations within a trial.
+event tracking is implemented and covered by broker tests, including the
+two-report departure debounce and same-E2-ID reattachment. Live six-UE attach
+validated forwarding the initial `joined` event for every UE. Departure and
+reattachment transitions have not yet been demonstrated in RFsim.
 
 The Python client also rejects duplicate logical UE IDs, out-of-order reports,
 step windows overlapping the preceding observation, and step timing metadata

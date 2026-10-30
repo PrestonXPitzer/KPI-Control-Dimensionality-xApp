@@ -253,7 +253,7 @@ class RanEnvironment:
         required_info = {"request_id", "applied_action", "e2_acknowledged", "scheduler_application_confirmed",
                          "decision_timestamp_ns", "effective_timestamp_ns", "observation_start_ns",
                          "observation_end_ns", "observation_age_ms", "missing_metrics",
-                         "disconnected_ues", "episode_status", "timing_confidence"}
+                         "disconnected_ues", "joined_ues", "episode_status", "timing_confidence"}
         if not required_info <= set(info):
             raise EnvironmentError("step response omitted lifecycle/timing fields")
         if info["request_id"] != response["request_id"]:
@@ -324,7 +324,7 @@ def _validate_observation(obs):
         raise EnvironmentError("bridge omitted observation")
     required = {"schema_version", "episode_id", "trial_id", "sequence_id",
                 "timestamp_ns", "interval_start_ns", "interval_end_ns",
-                "cell", "ues", "channel_state", "traffic_state", "validity"}
+                "cell", "ues", "ue_events", "channel_state", "traffic_state", "validity"}
     if not required <= set(obs) or obs["schema_version"] != 1:
         raise EnvironmentError("observation does not satisfy online schema version 1")
     for key in ("sequence_id", "timestamp_ns", "interval_start_ns", "interval_end_ns"):
@@ -349,6 +349,15 @@ def _validate_observation(obs):
         if identity in identities:
             raise EnvironmentError("observation contains duplicate UE identities")
         identities.add(identity)
+    if not isinstance(obs["ue_events"], list):
+        raise EnvironmentError("observation.ue_events must be a list")
+    for event in obs["ue_events"]:
+        if (not isinstance(event, dict) or event.get("type") not in {"joined", "departed", "reattached"} or
+                not all(isinstance(event.get(key), str) and event[key]
+                        for key in ("logical_id", "e2_ue_id")) or
+                type(event.get("attachment_generation")) is not int or
+                type(event.get("timestamp_ns")) is not int):
+            raise EnvironmentError("each UE lifecycle event must identify its type, UE, generation, and time")
     if not isinstance(obs["validity"], dict):
         raise EnvironmentError("observation.validity must be a mapping")
     return obs

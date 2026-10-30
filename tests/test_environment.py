@@ -19,6 +19,7 @@ def observation(sequence=1):
             "interval_start_ns": 100 * sequence + 50, "interval_end_ns": 100 * sequence + 90,
             "cell": {"scheduler": {"active_ues": 1}},
             "ues": [{"ue": {"logical_id": "ue-a", "rnti": "1234"}}],
+            "ue_events": [],
             "channel_state": {}, "traffic_state": {}, "validity": {}}
 
 
@@ -46,7 +47,7 @@ def response_for(request):
                                 "observation_start_ns": 100 * (request["after_sequence_id"] + 1) + 50,
                                 "observation_end_ns": 100 * (request["after_sequence_id"] + 1) + 90,
                                 "observation_age_ms": 0, "missing_metrics": [],
-                                "disconnected_ues": [], "episode_status": "running",
+                                "disconnected_ues": [], "joined_ues": [], "episode_status": "running",
                                 "timing_confidence": "unknown"}}
         else:
             payload = {}

@@ -128,13 +128,52 @@ class OnlineBridgeTests(unittest.TestCase):
         self.assertGreaterEqual(result["info"]["observation_start_ns"] -
                                 result["info"]["effective_timestamp_ns"], 1_000_000)
 
-    def test_bridge_rejects_unsupported_or_unacknowledged_actions(self):
+    def test_bridge_rejects_unsupported_actions_and_reports_over_max_ue_count(self):
         bridge = OnlineBridge("trial-1", 2)
         with self.assertRaises(ValueError):
             bridge.dispatch({"type": "step", "request_id": "x", "action": {"dl_max_mcs": 1},
                              "duration_ms": 1, "after_sequence_id": -1})
-        with self.assertRaises(ValueError):
-            bridge.publish_report(report(1))
+        with self.assertRaisesRegex(ValueError, "configured maximum"):
+            bridge.publish_report(report(3))
+
+    def test_bridge_reports_join_departure_and_reattachment_after_two_missing_reports(self):
+        bridge = OnlineBridge("trial-1", 2)
+        bridge.publish_report(report(2))
+        first = bridge.dispatch({"type": "observe", "after_sequence_id": -1,
+                                 "timeout_s": 0.1, "fresh": True})["observation"]
+        self.assertEqual([event["type"] for event in first["ue_events"]], ["joined", "joined"])
+        stable_id = first["ues"][1]["ue"]["logical_id"]
+        self.assertEqual(first["ues"][1]["ue"]["e2_ue_id"], "ran:1")
+
+        bridge.publish_report(report(1))
+        second = bridge.dispatch({"type": "observe", "after_sequence_id": 1,
+                                  "timeout_s": 0.1, "fresh": True})["observation"]
+        self.assertEqual(second["ue_events"], [])
+        bridge.publish_report(report(1))
+        third = bridge.dispatch({"type": "observe", "after_sequence_id": 2,
+                                 "timeout_s": 0.1, "fresh": True})["observation"]
+        self.assertEqual([event["type"] for event in third["ue_events"]], ["departed"])
+        self.assertEqual(third["ue_events"][0]["logical_id"], stable_id)
+
+        bridge.publish_report(report(2))
+        fourth = bridge.dispatch({"type": "observe", "after_sequence_id": 3,
+                                  "timeout_s": 0.1, "fresh": True})["observation"]
+        self.assertEqual([event["type"] for event in fourth["ue_events"]], ["reattached"])
+        returned = next(ue for ue in fourth["ues"] if ue["ue"]["e2_ue_id"] == "ran:1")
+        self.assertEqual(returned["ue"]["logical_id"], stable_id)
+        self.assertEqual(returned["ue"]["attachment_generation"], 2)
+
+    def test_reset_preserves_join_events_reported_before_controller_attaches(self):
+        bridge = OnlineBridge("trial-1", 2)
+        bridge.publish_report(report(2))
+        next_report = threading.Thread(target=lambda: (time.sleep(0.02),
+                                                       bridge.publish_report(report(2))))
+        next_report.start()
+        attached = bridge.dispatch({"type": "reset", "timeout_s": 0.2})
+        next_report.join(1)
+        self.assertEqual(attached["observation"]["sequence_id"], 2)
+        self.assertEqual([event["type"] for event in attached["observation"]["ue_events"]],
+                         ["joined", "joined"])
 
     def test_bridge_rejects_duplicate_or_out_of_order_source_timestamps(self):
         bridge = OnlineBridge("trial-1", 2)

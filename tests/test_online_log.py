@@ -13,6 +13,9 @@ class OnlineLogTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             with OnlineLog(directory) as log:
                 obs = observation()
+                obs["ue_events"] = [{"type": "joined", "logical_id": "ue-a",
+                                     "e2_ue_id": "ran:1", "attachment_generation": 1,
+                                     "timestamp_ns": 90}]
                 self.assertTrue(log.record_observation(obs))
                 obs["ues"][0]["ue"]["logical_id"] = "mutated"
                 self.assertTrue(log.record_action({"request_id": "req-1", "effective_timestamp_ns": None},
@@ -22,6 +25,7 @@ class OnlineLogTests(unittest.TestCase):
                 ue = json.loads((Path(directory) / "ue.jsonl").read_text())
                 action = json.loads((Path(directory) / "action.jsonl").read_text())
                 self.assertEqual(cell["sequence_id"], ue["sequence_id"])
+                self.assertEqual(cell["ue_events"][0]["type"], "joined")
                 self.assertEqual(ue["ue_record"]["ue"]["logical_id"], "ue-a")
                 self.assertEqual(action["info"]["request_id"], "req-1")
                 self.assertIsNone(action["info"]["effective_timestamp_ns"])

@@ -52,5 +52,6 @@ and ten UEs, five Python-driven E2 actions, post-action observation timing,
 and forwarding of private M1 telemetry including selected MCS; see
 `m3-validation.md`.
 Runner-managed restart/reset is now live validated and documented in
-`m3-validation.md`. Live UE join/departure/reattachment events remain an M3
-gap. Ten-UE online operation has a separate passing live run in that record.
+`m3-validation.md`. Initial six-UE join event forwarding is live-validated;
+departure and reattachment transitions remain unit-tested only. Ten-UE online
+operation has a separate passing live run in that record.

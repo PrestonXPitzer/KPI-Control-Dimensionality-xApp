@@ -18,7 +18,7 @@ diff --git a/examples/xApp/c/monitor/xapp_kpm_moni.c b/examples/xApp/c/monitor/x
 +  if (getenv("RANLAB_NEURAL_HOST") != NULL && ind->msg.type == FORMAT_3_INDICATION_MESSAGE)
 +    ranlab_neural_control(&ind->msg.frm_3, hdr_frm_1->collectStartTime);
  }
-@@ -745,2 +750,233 @@
+@@ -745,2 +750,234 @@
    free(epochs);
  }
 +
@@ -137,12 +137,13 @@ diff --git a/examples/xApp/c/monitor/xapp_kpm_moni.c b/examples/xApp/c/monitor/x
 +    pthread_mutex_unlock(&ranlab_neural_mutex);
 +    return;
 +  }
-+  unsigned expected = 6;
++  unsigned configured = 6;
 +  const char *ue_env = getenv("RANLAB_NEURAL_UE_COUNT");
-+  if (ue_env) expected = (unsigned)strtoul(ue_env, NULL, 10);
-+  if (msg->ue_meas_report_lst_len != expected || expected == 0 || expected > 64 || ranlab_neural_node == NULL) {
-+    printf("RANLAB_NEURAL_SKIP reason=incomplete_ue_report reported=%zu expected=%u\n",
-+           msg->ue_meas_report_lst_len, expected);
++  if (ue_env) configured = (unsigned)strtoul(ue_env, NULL, 10);
++  unsigned expected = (unsigned)msg->ue_meas_report_lst_len;
++  if (expected == 0 || expected > configured || configured > 64 || ranlab_neural_node == NULL) {
++    printf("RANLAB_NEURAL_SKIP reason=invalid_ue_report reported=%u configured_max=%u\n",
++           expected, configured);
 +    pthread_mutex_unlock(&ranlab_neural_mutex);
 +    return;
 +  }

@@ -389,4 +389,4 @@ For deterministic masked feature vectors from existing schema-v2 records, use `r
 
 `ranlab.OnlineLog` provides bounded asynchronous JSONL logging for online observations and action receipts. It stores separate cell, UE, and action files and reports dropped submissions when its queue is full. It is independent of the existing offline trial export and does not itself provide a live bridge; see the [schema dictionary](docs/online_rl/schema-v2.md).
 
-`ranlab.UEIdentityTracker` maintains episode-local IDs when a caller supplies trustworthy attachment and departure events. It is not yet wired to E2 and cannot infer subscriber identity from an RNTI.
+The live bridge maps E2 UE IDs to episode-local IDs and forwards join, departure, and same-E2-ID reattachment events. Initial six-UE join forwarding is live-validated; departure and reattachment transitions are unit-tested and remain to be demonstrated in RFsim. Departure is debounced across two missing reports. A different E2 UE ID does not prove subscriber continuity. See the [bridge protocol](docs/online_rl/bridge-protocol.md) and [capability matrix](docs/online_rl/capability-matrix.md).

@@ -13,15 +13,19 @@ episode envelope. This envelope is distinct from persisted KPI schema v2:
 | `timestamp_ns` | Monotonic timestamp associated with this report. |
 | `interval_start_ns`, `interval_end_ns` | Monotonic measurement-window boundaries. Must be non-overlapping for `step()` output. |
 | `cell`, `ues` | Cell and per-UE records; existing schema-v2 KPI field names are reused when semantically compatible. |
+| `ue_events` | Episode-local `joined`, `departed`, or `reattached` events; absence is debounced across two reports. |
 | `channel_state`, `traffic_state` | Configured/effective channel and traffic context, identified as configuration rather than measured PHY state where appropriate. |
 | `validity` | Per-field/group presence and quality; null values are not filled with zero. |
 
 The client rejects missing required envelope fields and UE records without a
-logical ID, but it cannot prove that an xApp identity remains stable across
-reattachment. In the current live bridge, IDs are based on RAN UE IDs (or
-indication order when absent); sampled RNTI and MAC UE generation are included
-under `e2.research`, but join/departure events are not forwarded. The wire
-format and lifecycle fields are in
+logical ID. The broker maps E2 UE IDs to episode-local logical IDs and emits
+join/departure/reattachment events. Departure requires two consecutive missing
+reports; return of the same E2 UE ID preserves the logical ID and increments
+`attachment_generation`. A different E2 UE ID is not sufficient evidence of a
+same-subscriber reattachment. Live six-UE attach validated initial `joined`
+event forwarding; departure and reattachment transitions are unit-tested but
+not yet demonstrated in RFsim.
+The wire format and lifecycle fields are in
 [`bridge-protocol.md`](bridge-protocol.md). The bridge assigns monotonic
 nanosecond timestamps at the xApp KPM callback and preserves them through the
 bounded worker queue; these are indication callback/window boundaries, not

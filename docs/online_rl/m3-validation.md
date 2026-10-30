@@ -126,7 +126,8 @@ timestamp. The two cap-4 actions were followed by `dl_last_mcs` 4 for all ten
 UEs; cap-20 observations remained at or below 20.
 
 Ten-UE attach, observation, control, telemetry transport, and teardown are
-live-validated. Live UE join/departure/reattachment events remain unverified.
+live-validated. Departure and reattachment transition events remain unverified
+in RFsim.
 
 ## Runner-managed reset and shutdown, 2026-10-30
 
@@ -148,3 +149,25 @@ Managed stop status was then verified with trial
 the runner's explicit stop path. The seed argument remains unapplied and is
 reported as such by the bridge. Runner output is retained in
 `artifacts/managed-runners/`.
+
+## Live UE identity event forwarding, 2026-10-30
+
+The updated FlexRIC and gNB images were built from the pinned revisions; their
+patch digests are `93a01fe34505` (OAI) and `54ef5f7c7001` (FlexRIC). The broker
+now retains lifecycle events by report sequence so an external controller
+attaching after UE registration does not miss the initial joins. This fixes a
+race observed in trial `ranlab-20261030-161638-d649fdd0`, where the latest
+report replaced initial join events before reset attached.
+
+Rerun trial `ranlab-20261030-162039-41738e9c` exercised the updated code with
+six live UEs and the runner-managed controller. The controller logged five
+observations, 30 UE records, and four actions in
+`artifacts/online-m3-lifecycle-integration-rerun/`. The reset observation
+contained six `joined` events with distinct episode-local logical IDs, even
+though the broker had already received earlier reports. The four actions were
+E2 acknowledged and applied. Cell observations reported six active UEs
+throughout. The trial was intentionally stopped by `close()` and recorded
+`status: stopped`; this validates live initial join forwarding and managed
+shutdown, not live departure or reattachment transitions. Those two event
+types remain covered by broker unit tests, including the two-report departure
+debounce and same-E2-ID generation increment.

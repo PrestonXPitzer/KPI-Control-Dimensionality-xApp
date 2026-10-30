@@ -78,7 +78,8 @@ class OnlineLog:
                    "sequence_id", "timestamp_ns", "interval_start_ns", "interval_end_ns")}
         records = [("cell", {**common, "record_type": "cell", "cell": obs["cell"],
                             "channel_state": obs["channel_state"],
-                            "traffic_state": obs["traffic_state"], "validity": obs["validity"]})]
+                            "traffic_state": obs["traffic_state"], "validity": obs["validity"],
+                            "ue_events": obs["ue_events"]})]
         records.extend(("ue", {**common, "record_type": "ue", "ue_record": ue})
                        for ue in obs["ues"])
         return self._submit(records)
