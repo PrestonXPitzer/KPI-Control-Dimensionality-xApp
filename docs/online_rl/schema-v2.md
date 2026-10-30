@@ -77,6 +77,7 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | `e2.research.{dl,ul}_{new,retx}_prb_symbols_total` | Private Ranlab KPM; MAC grant dispatch | Cumulative PRB-symbols modulo 2^32 | Allocated RB count times scheduled data symbols, separated by HARQ round zero versus later rounds; includes symbols used for DMRS. |
 | `e2.research.{dl,ul}_{new,retx}_tb_bytes_total` | Private Ranlab KPM; MAC grant dispatch | Cumulative transport-block bytes modulo 2^32 | Scheduled TB size, including padding and MAC overhead; retransmissions are counted again. Not delivered payload. |
 | `e2.research.dl_feedback_success_total`, `dl_feedback_failure_total`, `dl_feedback_timeout_total` | Private Ranlab KPM; DL HARQ handler | Cumulative resolved feedback events modulo 2^32 | Failure includes NACK, unreliable feedback and missing feedback; timeout is the subset advanced by the missing-feedback path. Pending processes are not counted as successes. |
+| `e2.research.{dl,ul}_final_failure_total` | Private Ranlab KPM; HARQ terminal abort path | Cumulative transport blocks discarded at the configured final round, modulo 2^32 | Counts only a transport block actually aborted after exhausting its rounds, including terminal missing UL feedback. Does not count intermediate NACK/CRC failures or pending processes. `resolved_final_failure_ratio` divides final failures by completed successes plus final failures, excluding in-flight processes. The counters compiled and decoded in a six-UE capture, but remained zero; a live terminal-abort case is still required. |
 | `e2.research.dl_ack_total`, `dl_nack_total`, `dl_dtx_total`, `dl_feedback_unreliable_total` | Private Ranlab KPM; matched DL PUCCH feedback | Cumulative counts modulo 2^32 | PUCCH 0/1 reports explicitly marked not present count as DTX; low-confidence reports are unreliable, not NACK. PUCCH 2/3/4 CRC failures are unreliable; valid bits are ACK/NACK. Missed feedback handled by the timeout path is counted separately. A nominal six-UE live run observed ACKs and one NACK for two UEs; DTX and unreliable paths remain unvalidated live. |
 | `e2.research.dl_initial_success_total`, `dl_initial_failure_total` | Private Ranlab KPM; DL HARQ handler | Cumulative resolved round-zero feedback events modulo 2^32 | Failure includes missing or unreliable feedback. Delta ratios describe feedback resolved in the interval, not a cohort of grants made in that interval. |
 | `e2.research.ul_crc_pass_total`, `ul_crc_fail_total`, `ul_initial_pass_total`, `ul_initial_fail_total`, `ul_feedback_missing_total` | Private Ranlab KPM; UL HARQ handler | Cumulative feedback events modulo 2^32 | Pass/fail follow the matched MAC receive result; fail includes no received SDU. Missing tracks skipped unmatched pending processes separately and is excluded from pass/fail. Initial counters are for round zero only. |
@@ -104,7 +105,9 @@ observations of the same E2 UE ID, RNTI, and MAC generation. First samples,
 missing values, decreases (whether reset or wrap), duplicate timestamps, and
 out-of-order indications do not produce a delta. `resolved_initial_failure_ratio`
 uses only resolved round-zero feedback deltas; pending TBs are excluded and DL
-failures include missing/unreliable feedback. The timestamps are Docker capture
+failures include missing/unreliable feedback. `resolved_final_failure_ratio`
+uses successful completed TBs and terminally aborted TBs; unfinished HARQ
+processes do not enter its denominator. The timestamps are Docker capture
 wall-clock timestamps, not scheduler boundaries. Bearer reset without a MAC
 generation change can still be ambiguous when a counter increases past its
 previous value; do not treat these derived RLC deltas as proven across bearer

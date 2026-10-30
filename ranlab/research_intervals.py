@@ -8,9 +8,11 @@ COUNTERS = (
     "dl_new_prb_symbols_total", "dl_retx_prb_symbols_total", "ul_new_prb_symbols_total", "ul_retx_prb_symbols_total",
     "dl_new_tb_bytes_total", "dl_retx_tb_bytes_total", "ul_new_tb_bytes_total", "ul_retx_tb_bytes_total",
     "dl_feedback_success_total", "dl_feedback_failure_total", "dl_feedback_timeout_total",
+    "dl_final_failure_total",
     "dl_ack_total", "dl_nack_total", "dl_dtx_total", "dl_feedback_unreliable_total",
     "dl_initial_success_total", "dl_initial_failure_total", "ul_crc_pass_total", "ul_crc_fail_total",
     "ul_initial_pass_total", "ul_initial_fail_total", "ul_feedback_missing_total",
+    "ul_final_failure_total",
     "dl_errors_total", "ul_errors_total", "dl_rlc_arrival_bytes_total", "dl_rlc_delivered_bytes_total",
     *(f"{direction}_round_{i}_total" for direction in ("dl", "ul") for i in range(4)),
     *(f"{direction}_mcs_{i:02d}_total" for direction in ("dl", "ul") for i in range(32)),
@@ -41,7 +43,8 @@ class ResearchIntervalTracker:
                   "counter_deltas": {name.removesuffix("_total"): None for name in COUNTERS},
                   "queue_changes_bytes": {name: None for name in GAUGES},
                   "eligible_not_scheduled": {"dl": None, "ul": None},
-                  "resolved_initial_failure_ratio": {"dl": None, "ul": None}}
+                  "resolved_initial_failure_ratio": {"dl": None, "ul": None},
+                  "resolved_final_failure_ratio": {"dl": None, "ul": None}}
         if any(type(value) is not int for value in (ue_id, rnti, generation)):
             return result
         if e2.get("timestamp_observed") is not True:
@@ -83,4 +86,10 @@ class ResearchIntervalTracker:
             grants = [result["counter_deltas"][f"{direction}_round_{i}"] for i in range(4)]
             if eligible is not None and all(value is not None for value in grants) and sum(grants) <= eligible:
                 result["eligible_not_scheduled"][direction] = eligible - sum(grants)
+        for direction, success, failure in (("dl", "dl_feedback_success", "dl_final_failure"),
+                                            ("ul", "ul_crc_pass", "ul_final_failure")):
+            a = result["counter_deltas"][success]
+            b = result["counter_deltas"][failure]
+            if a is not None and b is not None and a + b > 0:
+                result["resolved_final_failure_ratio"][direction] = b / (a + b)
         return result

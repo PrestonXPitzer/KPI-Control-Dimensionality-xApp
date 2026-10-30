@@ -1,5 +1,5 @@
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
-index 7a96cb1f4a..5d0f01c82b 100644
+index 7a96cb1f4a..a05a8f8a3f 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm.c
 @@ -2,6 +2,7 @@
@@ -71,7 +71,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
    NR_SCHED_LOCK(&mac->sched_lock);
    // Take MAC info
    UE_iterator(mac->UE_info.connected_ue_list, ue) {
-@@ -297,9 +319,78 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
+@@ -297,9 +319,80 @@ static arr_ue_id_t filter_ues_by_s_nssai_in_du_or_monolithic(const test_info_lst
            arr_ue_id.ue_id[arr_ue_id.sz] = fill_ue_id_data[ngran_gNB](&rrc_ue_context->ue_context, 0, 0);
          }
  
@@ -137,6 +137,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
 +        s->dl_feedback_success = ue->mac_stats.ranlab.dl_feedback_success;
 +        s->dl_feedback_failure = ue->mac_stats.ranlab.dl_feedback_failure;
 +        s->dl_feedback_timeout = ue->mac_stats.ranlab.dl_feedback_timeout;
++        s->dl_final_failure = ue->mac_stats.ranlab.dl_final_failure;
 +        s->dl_initial_success = ue->mac_stats.ranlab.dl_initial_success;
 +        s->dl_initial_failure = ue->mac_stats.ranlab.dl_initial_failure;
 +        s->ul_crc_pass = ue->mac_stats.ranlab.ul_crc_pass;
@@ -144,6 +145,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
 +        s->ul_initial_pass = ue->mac_stats.ranlab.ul_initial_pass;
 +        s->ul_initial_fail = ue->mac_stats.ranlab.ul_initial_fail;
 +        s->ul_feedback_missing = ue->mac_stats.ranlab.ul_feedback_missing;
++        s->ul_final_failure = ue->mac_stats.ranlab.ul_final_failure;
 +        s->dl_errors = ue->mac_stats.dl.errors;
 +        s->ul_errors = ue->mac_stats.ul.errors;
 +        for (size_t round = 0; round < 4; ++round) {
@@ -153,7 +155,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
          arr_ue_id.sz++;
          break;
        }
-@@ -461,6 +552,145 @@ static const char* kpm_node_meas_gnb[] = {
+@@ -461,6 +554,147 @@ static const char* kpm_node_meas_gnb[] = {
  };
  
  static const char* kpm_meas_du[] = {
@@ -270,6 +272,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
 +  "RANLAB.DlFeedbackSuccess",
 +  "RANLAB.DlFeedbackFailure",
 +  "RANLAB.DlFeedbackTimeout",
++  "RANLAB.DlFinalFailure",
 +  "RANLAB.DlInitialSuccess",
 +  "RANLAB.DlInitialFailure",
 +  "RANLAB.UlCrcPass",
@@ -277,6 +280,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
 +  "RANLAB.UlInitialPass",
 +  "RANLAB.UlInitialFail",
 +  "RANLAB.UlFeedbackMissing",
++  "RANLAB.UlFinalFailure",
 +
 +  "RANLAB.DlQueueBytes",
 +  "RANLAB.UlBsrEstimateBytes",
@@ -299,7 +303,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
    "DRB.RlcSduDelayDl",
    "DRB.UEThpDl",
    "DRB.UEThpUl",
-@@ -470,6 +700,145 @@ static const char* kpm_meas_du[] = {
+@@ -470,6 +704,147 @@ static const char* kpm_meas_du[] = {
  };
  
  static const char* kpm_meas_gnb[] = {
@@ -416,6 +420,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
 +  "RANLAB.DlFeedbackSuccess",
 +  "RANLAB.DlFeedbackFailure",
 +  "RANLAB.DlFeedbackTimeout",
++  "RANLAB.DlFinalFailure",
 +  "RANLAB.DlInitialSuccess",
 +  "RANLAB.DlInitialFailure",
 +  "RANLAB.UlCrcPass",
@@ -423,6 +428,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
 +  "RANLAB.UlInitialPass",
 +  "RANLAB.UlInitialFail",
 +  "RANLAB.UlFeedbackMissing",
++  "RANLAB.UlFinalFailure",
 +
 +  "RANLAB.DlQueueBytes",
 +  "RANLAB.UlBsrEstimateBytes",
@@ -446,7 +452,7 @@ index 7a96cb1f4a..5d0f01c82b 100644
    "DRB.PdcpSduVolumeUL",
    "DRB.RlcSduDelayDl",
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
-index 9c029d18bd..8bfd748d16 100644
+index 9c029d18bd..09a193f4ae 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.c
 @@ -193,22 +193,34 @@ static meas_record_lst_t fill_RRC_ConnMean(__attribute__((unused)) const label_i
@@ -640,7 +646,7 @@ index 9c029d18bd..8bfd748d16 100644
  
    return meas_record;
  }
-@@ -386,7 +427,293 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
+@@ -386,7 +427,297 @@ static meas_record_lst_t fill_CARR_PUSCHMCSDist(const label_info_lst_t label,
  }
  #endif
  
@@ -770,6 +776,7 @@ index 9c029d18bd..8bfd748d16 100644
 +RANLAB_MEAS(ranlab_DlFeedbackSuccess, dl_feedback_success, true)
 +RANLAB_MEAS(ranlab_DlFeedbackFailure, dl_feedback_failure, true)
 +RANLAB_MEAS(ranlab_DlFeedbackTimeout, dl_feedback_timeout, true)
++RANLAB_MEAS(ranlab_DlFinalFailure, dl_final_failure, true)
 +RANLAB_MEAS(ranlab_DlInitialSuccess, dl_initial_success, true)
 +RANLAB_MEAS(ranlab_DlInitialFailure, dl_initial_failure, true)
 +RANLAB_MEAS(ranlab_UlCrcPass, ul_crc_pass, true)
@@ -777,6 +784,7 @@ index 9c029d18bd..8bfd748d16 100644
 +RANLAB_MEAS(ranlab_UlInitialPass, ul_initial_pass, true)
 +RANLAB_MEAS(ranlab_UlInitialFail, ul_initial_fail, true)
 +RANLAB_MEAS(ranlab_UlFeedbackMissing, ul_feedback_missing, true)
++RANLAB_MEAS(ranlab_UlFinalFailure, ul_final_failure, true)
 +RANLAB_MEAS(ranlab_DlQueueBytes, dl_buffer_bytes, ue_info.ranlab.dl_buffer_valid)
 +RANLAB_MEAS(ranlab_UlBsrEstimateBytes, ul_buffer_bytes, ue_info.ranlab.ul_buffer_valid)
 +RANLAB_MEAS(ranlab_UlScheduledBytes, ul_scheduled_bytes, ue_info.ranlab.ul_buffer_valid)
@@ -906,6 +914,7 @@ index 9c029d18bd..8bfd748d16 100644
 +  {.key = "RANLAB.DlFeedbackSuccess", .value = ranlab_DlFeedbackSuccess },
 +  {.key = "RANLAB.DlFeedbackFailure", .value = ranlab_DlFeedbackFailure },
 +  {.key = "RANLAB.DlFeedbackTimeout", .value = ranlab_DlFeedbackTimeout },
++  {.key = "RANLAB.DlFinalFailure", .value = ranlab_DlFinalFailure },
 +  {.key = "RANLAB.DlInitialSuccess", .value = ranlab_DlInitialSuccess },
 +  {.key = "RANLAB.DlInitialFailure", .value = ranlab_DlInitialFailure },
 +  {.key = "RANLAB.UlCrcPass", .value = ranlab_UlCrcPass },
@@ -913,6 +922,7 @@ index 9c029d18bd..8bfd748d16 100644
 +  {.key = "RANLAB.UlInitialPass", .value = ranlab_UlInitialPass },
 +  {.key = "RANLAB.UlInitialFail", .value = ranlab_UlInitialFail },
 +  {.key = "RANLAB.UlFeedbackMissing", .value = ranlab_UlFeedbackMissing },
++  {.key = "RANLAB.UlFinalFailure", .value = ranlab_UlFinalFailure },
 +  {.key = "RANLAB.DlQueueBytes", .value = ranlab_DlQueueBytes },
 +  {.key = "RANLAB.UlBsrEstimateBytes", .value = ranlab_UlBsrEstimateBytes },
 +  {.key = "RANLAB.UlScheduledBytes", .value = ranlab_UlScheduledBytes },
@@ -935,7 +945,7 @@ index 9c029d18bd..8bfd748d16 100644
    {.key = "DRB.PdcpSduVolumeUL", .value = fill_DRB_PdcpSduVolumeUL },
    {.key = "L1M.SS-RSRP",         .value = fill_L1M_SS_RSRP },
 diff --git a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
-index 14d1975c4e..1fe4627e93 100644
+index 14d1975c4e..c085303c10 100644
 --- a/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
 +++ b/openair2/E2AP/RAN_FUNCTION/O-RAN/ran_func_kpm_subs.h
 @@ -12,8 +12,25 @@
@@ -951,7 +961,7 @@ index 14d1975c4e..1fe4627e93 100644
 +  uint32_t bsr_age_ms, dl_outstanding_tb_bytes;
 +  uint32_t rnti, generation;
 +  nr_rlc_statistics_t rlc;
-+  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
++  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_final_failure, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_final_failure, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
 +  uint32_t dl_buffer_bytes, ul_buffer_bytes, ul_scheduled_bytes;
 +  uint32_t dl_new_prbs, dl_retx_prbs, ul_new_prbs, ul_retx_prbs;
 +  uint32_t dl_rounds[4], ul_rounds[4];
@@ -1035,7 +1045,7 @@ index 93a6372ce8..f2044567e0 100644
      UE->beam_rsrp[i] = UE->beam_sinr[i] = INT16_MIN;
    UE->uid = uid_linear_allocator_new(uia);
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c
-index 9e0ddcda30..428b63630f 100644
+index 9e0ddcda30..a10490f105 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_uci.c
 @@ -370,6 +370,15 @@ static void handle_dl_harq(nr_cell_sched_t *cell, NR_UE_info_t * UE, int8_t harq
@@ -1054,7 +1064,15 @@ index 9e0ddcda30..428b63630f 100644
    harq->feedback_slot = -1;
    harq->is_waiting = false;
    if (success) {
-@@ -951,6 +960,11 @@ void handle_nr_uci_pucch_0_1(module_id_t mod_id, int cell_id, frame_t frame, slo
+@@ -377,6 +386,7 @@ static void handle_dl_harq(nr_cell_sched_t *cell, NR_UE_info_t * UE, int8_t harq
+       harq->sched_pdsch.action(cell, UE);
+     finish_nr_dl_harq(sched_ctrl, harq_pid);
+   } else if (harq->round >= harq_round_max - 1) {
++    rs->dl_final_failure++;
+     abort_nr_dl_harq(UE, harq_pid);
+     LOG_D(NR_MAC, "retransmission error for UE %04x (total %"PRIu64")\n", UE->rnti, UE->mac_stats.dl.errors);
+   } else {
+@@ -951,6 +961,11 @@ void handle_nr_uci_pucch_0_1(module_id_t mod_id, int cell_id, frame_t frame, slo
        LOG_D(NR_MAC,"%4d.%2d bit %d pid %d ack/nack %d\n",frame, slot, harq_bit,pid,harq_value);
        nr_mac_update_pdcch_closed_loop_adjust(sched_ctrl, harq_confidence != 0);
        bool success = harq_value == 0 && harq_confidence == 0;
@@ -1066,7 +1084,7 @@ index 9e0ddcda30..428b63630f 100644
        // TCI state switch occurs at the first slot that is after slot n_+ T_HARQ + 3N_sf_slot (8.10.3 of 38.133)
        if (success && harq->start_tci_timer) {
          int slots = 3 * cell->frame_structure.numb_slots_frame / 10;
-@@ -1055,6 +1069,10 @@ void handle_nr_uci_pucch_2_3_4(module_id_t mod_id, int cell_id, frame_t frame, s
+@@ -1055,6 +1070,10 @@ void handle_nr_uci_pucch_2_3_4(module_id_t mod_id, int cell_id, frame_t frame, s
        LOG_D(NR_MAC,"%4d.%2d bit %d pid %d ack/nack %d\n",frame, slot, harq_bit, pid, acknack);
        // TCI state switch occurs at the first slot that is after slot n_+ T_HARQ + 3N_sf_slot (8.10.3 of 38.133)
        bool success = uci_234->harq.harq_crc != 1 && acknack;
@@ -1078,7 +1096,7 @@ index 9e0ddcda30..428b63630f 100644
          int slots = 3 * cell->frame_structure.numb_slots_frame / 10;
          nr_timer_setup(&sched_ctrl->tci_beam_switch, slots, 1);
 diff --git a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
-index fe68219ee9..231eae74f5 100644
+index fe68219ee9..69751b457f 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 +++ b/openair2/LAYER2/NR_MAC_gNB/gNB_scheduler_ulsch.c
 @@ -7,6 +7,7 @@
@@ -1120,7 +1138,7 @@ index fe68219ee9..231eae74f5 100644
          sched_ctrl->estimated_ul_buffer = estimate_ul_buffer_long_bsr((NR_BSR_LONG *)ce_ptr);
          sched_ctrl->sched_ul_bytes = 0;
          LOG_D(NR_MAC, "LONG BSR at %4d.%2d, estim buf %d\n", frameP, slot, sched_ctrl->estimated_ul_buffer);
-@@ -687,6 +698,7 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
+@@ -687,9 +698,11 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
        return;
  
      remove_front_nr_list(&sched_ctrl->feedback_ul_harq);
@@ -1128,7 +1146,11 @@ index fe68219ee9..231eae74f5 100644
      sched_ctrl->ul_harq_processes[harq_pid].is_waiting = false;
  
      if(sched_ctrl->ul_harq_processes[harq_pid].round >= cell->ul_bler.harq_round_max - 1) {
-@@ -700,6 +712,14 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
++      UE->mac_stats.ranlab.ul_final_failure++;
+       abort_nr_ul_harq(UE, harq_pid);
+     } else {
+       sched_ctrl->ul_harq_processes[harq_pid].round++;
+@@ -700,6 +713,14 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
    remove_front_nr_list(&sched_ctrl->feedback_ul_harq);
    NR_UE_ul_harq_t *harq = &sched_ctrl->ul_harq_processes[harq_pid];
    DevAssert(harq->is_waiting);
@@ -1143,7 +1165,15 @@ index fe68219ee9..231eae74f5 100644
    harq->feedback_slot = -1;
    harq->is_waiting = false;
    if (!crc_status) {
-@@ -2428,6 +2448,19 @@ void post_process_ulsch(gNB_MAC_INST *nr_mac,
+@@ -709,6 +730,7 @@ static void handle_nr_ul_harq(nr_cell_sched_t *cell, NR_UE_info_t *UE, rnti_t rn
+           harq_pid,
+           rnti);
+   } else if (harq->round >= cell->ul_bler.harq_round_max  - 1) {
++    rs->ul_final_failure++;
+     abort_nr_ul_harq(UE, harq_pid);
+     LOG_D(NR_MAC,
+           "RNTI %04x: Ulharq id %d crc failed in all rounds\n",
+@@ -2428,6 +2450,19 @@ void post_process_ulsch(gNB_MAC_INST *nr_mac,
    /* Statistics */
    AssertFatal(cur_harq->round < cell->ul_bler.harq_round_max, "Indexing ulsch_rounds[%d] is out of bounds\n", cur_harq->round);
    UE->mac_stats.ul.rounds[cur_harq->round]++;
@@ -1163,7 +1193,7 @@ index fe68219ee9..231eae74f5 100644
    if (cur_harq->round == 0) {
      UE->mac_stats.ulsch_total_bytes_scheduled += sched_pusch->tb_size;
      sched_ctrl->sched_ul_bytes += sched_pusch->tb_size;
-@@ -2654,6 +2687,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+@@ -2654,6 +2689,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
      NR_UE_sched_ctrl_t *sched_ctrl = &UE->UE_sched_ctrl;
      if (!nr_mac_ue_is_active(UE))
        continue;
@@ -1171,7 +1201,7 @@ index fe68219ee9..231eae74f5 100644
  
      LOG_D(NR_MAC, "collect_ul_candidates: preparing UL scheduling for UE %04x\n", UE->rnti);
      NR_UE_UL_BWP_t *current_BWP = &UE->current_UL_BWP;
-@@ -2710,6 +2744,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+@@ -2710,6 +2746,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
        cand.retx_rbSize = retInfo->rbSize;
        cand.current_mcs = retInfo->mcs;
        cand.bler = sched_ctrl->ul_bler_stats.bler;
@@ -1179,7 +1209,7 @@ index fe68219ee9..231eae74f5 100644
        candidates[numUE++] = cand;
        continue;
      }
-@@ -2768,6 +2803,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
+@@ -2768,6 +2805,7 @@ static int collect_ul_candidates(gNB_MAC_INST *mac,
            cand.sched_long_inactivity,
            cand.sched_srs);
  
@@ -1188,7 +1218,7 @@ index fe68219ee9..231eae74f5 100644
    }
  
 diff --git a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
-index f7054f746b..21a6d7a069 100644
+index f7054f746b..1ce07b60c4 100644
 --- a/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 +++ b/openair2/LAYER2/NR_MAC_gNB/nr_mac_gNB.h
 @@ -668,6 +668,10 @@ typedef struct {
@@ -1211,7 +1241,7 @@ index f7054f746b..21a6d7a069 100644
 +  uint32_t dl_opportunities, dl_eligible, ul_opportunities, ul_eligible;
 +  uint32_t dl_ack, dl_nack, dl_dtx, dl_feedback_unreliable;
 +  uint32_t dl_mcs_hist[32], ul_mcs_hist[32];
-+  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
++  uint32_t dl_last_mcs, ul_last_mcs, dl_last_mcs_table, ul_last_mcs_table, dl_new_prb_symbols, dl_retx_prb_symbols, ul_new_prb_symbols, ul_retx_prb_symbols, dl_new_tb_bytes, dl_retx_tb_bytes, ul_new_tb_bytes, ul_retx_tb_bytes, dl_feedback_success, dl_feedback_failure, dl_feedback_timeout, dl_final_failure, dl_initial_success, dl_initial_failure, ul_crc_pass, ul_crc_fail, ul_final_failure, ul_initial_pass, ul_initial_fail, ul_feedback_missing;
 +} ranlab_decision_stats_t;
 +
  typedef struct NR_mac_stats {

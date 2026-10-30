@@ -84,7 +84,7 @@ The current E2 xApp reads a complete action schedule from a file. It discovers t
 
 ## Missing measurements and limitations
 
-Remaining P0 gaps include final HARQ discard accounting, independently verified delay accuracy, controlled UL traffic/BSR validation, and bearer reset tracking within a MAC UE generation. The current M1 record documents tested and untested fields. P1 gaps include cell scheduling-opportunity denominators, measured UL SINR, CSI/CQI report age, and a stable live UE identity map. Traffic offered rate is known from experiment configuration, not a gNB observation. The RFsim AWGN configuration is not an instantaneous measured SINR.
+Remaining P0 gaps include live validation of final HARQ discard accounting, independently verified delay accuracy, controlled UL traffic/BSR validation, and bearer reset tracking within a MAC UE generation. The terminal counters now compile and decode but the captured nominal trial reported zero final failures. The current M1 record documents tested and untested fields. P1 gaps include cell scheduling-opportunity denominators, measured UL SINR, CSI/CQI report age, and a stable live UE identity map. Traffic offered rate is known from experiment configuration, not a gNB observation. The RFsim AWGN configuration is not an instantaneous measured SINR.
 
 E2 service model and xApp changes are patch artifacts applied during image construction; the checkout at `../openairinterface5g` is a separate upstream working tree and does not contain the Ranlab patch set. On 2026-10-29 Docker Desktop was reachable and `ranlab doctor` passed, but its daemon had no images or containers; a successful doctor check alone does not establish a working deployment or live E2 episode.
 

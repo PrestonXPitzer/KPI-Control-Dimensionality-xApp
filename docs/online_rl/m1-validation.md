@@ -28,6 +28,26 @@
   counted as successes. This nominal high-SNR run did not exercise DTX,
   unreliable feedback, or a final transport-block discard path.
 
+## Final HARQ counters captured, 2026-10-30
+
+- Build: OAI patch digest `ec5d9bdbfb2f`; FlexRIC patch digest
+  `071b0f18b5f7`. The build completed, and the runner accepted both image
+  labels against the current patch fingerprints.
+- Trial `ranlab-20261030-034526-658fffc8` collected 274 E2 indications and 240
+  valid DL measurement intervals across six UEs. All six configured iperf
+  receiver flows completed near their offered DL rates. `DlFinalFailure` and
+  `UlFinalFailure` were present in every measured UE record, and each observed
+  zero. The derived completion-only final-failure ratio was 0.0 where a
+  completed-TB denominator existed. This verifies compilation, KPM transport,
+  and Python decoding; it does not exercise a terminal abort or verify a
+  nonzero ratio.
+- `result.json` is **failed** solely because `docker compose down` timed out
+  after 120 seconds while removing the stack. Do not count this as a passed
+  run. The command set could no longer reach the local Docker API afterward:
+  group membership and socket access were correct, but `_ping`, `docker info`,
+  and `docker ps` timed out. A clean run and teardown are still required after
+  Docker recovers.
+
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 
 - Build: `scripts/build-e2-images.sh` completed with E2AP V3 and KPM V3.00.

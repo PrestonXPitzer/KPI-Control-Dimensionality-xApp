@@ -42,6 +42,7 @@ RESEARCH_MEASUREMENTS = {
     "RANLAB.DlFeedbackSuccess": "dl_feedback_success_total",
     "RANLAB.DlFeedbackFailure": "dl_feedback_failure_total",
     "RANLAB.DlFeedbackTimeout": "dl_feedback_timeout_total",
+    "RANLAB.DlFinalFailure": "dl_final_failure_total",
     "RANLAB.DlAck": "dl_ack_total",
     "RANLAB.DlNack": "dl_nack_total",
     "RANLAB.DlDtx": "dl_dtx_total",
@@ -53,6 +54,7 @@ RESEARCH_MEASUREMENTS = {
     "RANLAB.UlInitialPass": "ul_initial_pass_total",
     "RANLAB.UlInitialFail": "ul_initial_fail_total",
     "RANLAB.UlFeedbackMissing": "ul_feedback_missing_total",
+    "RANLAB.UlFinalFailure": "ul_final_failure_total",
     **{f"RANLAB.{direction}Round{index}": f"{direction.lower()}_round_{index}_total"
        for direction in ("Dl", "Ul") for index in range(4)},
     **{f"RANLAB.{direction}Mcs{index:02d}": f"{direction.lower()}_mcs_{index:02d}_total"

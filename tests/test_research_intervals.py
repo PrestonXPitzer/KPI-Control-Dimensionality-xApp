@@ -51,3 +51,13 @@ class ResearchIntervalTests(unittest.TestCase):
         self.assertEqual(result["eligible_not_scheduled"]["dl"], 2)
         bad = {**after, "dl_eligible_total": 16, "dl_round_0_total": 4}
         self.assertIsNone(tracker.add(record(3, **bad))["eligible_not_scheduled"]["dl"])
+
+    def test_final_failure_ratio_excludes_unresolved_harq(self):
+        tracker = ResearchIntervalTracker()
+        tracker.add(record(1, dl_feedback_success_total=4, dl_final_failure_total=1,
+                           ul_crc_pass_total=7, ul_final_failure_total=0))
+        result = tracker.add(record(2, dl_feedback_success_total=7, dl_final_failure_total=2,
+                                    ul_crc_pass_total=10, ul_final_failure_total=1))
+        self.assertEqual(result["resolved_final_failure_ratio"], {"dl": 0.25, "ul": 0.25})
+        self.assertEqual(result["counter_deltas"]["dl_final_failure"], 1)
+        self.assertEqual(result["counter_deltas"]["ul_final_failure"], 1)

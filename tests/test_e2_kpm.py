@@ -16,6 +16,8 @@ class E2KpmTests(unittest.TestCase):
                "2026-10-18T15:00:00Z RANLAB.DlLastMcs = 14 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlNewPrbSymbols = 300 prb_symbols\n"
                "2026-10-18T15:00:00Z RANLAB.DlInitialFailure = 1 count\n"
+               "2026-10-18T15:00:00Z RANLAB.DlFinalFailure = 2 count\n"
+               "2026-10-18T15:00:00Z RANLAB.UlFinalFailure = 3 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlNack = 1 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlMcs14 = 17 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlMcs15 = 0 count\n"
@@ -37,6 +39,8 @@ class E2KpmTests(unittest.TestCase):
         self.assertEqual(first["dl_last_mcs"], 14)
         self.assertEqual(first["dl_new_prb_symbols_total"], 300)
         self.assertEqual(first["dl_initial_failure_total"], 1)
+        self.assertEqual(first["dl_final_failure_total"], 2)
+        self.assertEqual(first["ul_final_failure_total"], 3)
         self.assertEqual(first["dl_nack_total"], 1)
         self.assertEqual(first["dl_mcs_14_total"], 17)
         self.assertEqual(first["dl_mcs_15_total"], 0)
