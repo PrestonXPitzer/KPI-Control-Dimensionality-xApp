@@ -26,7 +26,6 @@ class M1TelemetryCheckTests(unittest.TestCase):
                     counters.update({"dl_mcs_03": 1, "dl_round_0": 1,
                                      "ul_mcs_02": 1, "ul_round_0": 1,
                                      "dl_rlc_delay_bin_00": 1, "ul_crc_pass": 1,
-                                     "ul_crc_fail": 1 if (ue == 1 and sample == 2) else 0,
                                      "dl_final_failure": 1, "ul_final_failure": 0})
                     rows.append({
                         "phase": "dl_measurement", "timestamp": f"2026-10-30T00:00:0{sample}Z",
@@ -37,6 +36,14 @@ class M1TelemetryCheckTests(unittest.TestCase):
                                "research_interval": {"status": "valid",
                                                       "counter_deltas": counters}},
                     })
+                    if ue == 1 and sample == 2:
+                        rows.append({
+                            "phase": "ul_measurement", "timestamp": f"2026-10-30T00:01:0{sample}Z",
+                            "e2": {"timestamp_observed": True, "ran_ue_id": ue,
+                                   "research": {"rnti": 100 + ue, "ue_generation": ue},
+                                   "research_interval": {"status": "valid", "counter_deltas": {
+                                       "ul_crc_fail": 1}}},
+                        })
             (directory / "ue-kpis.jsonl").write_text(
                 "".join(json.dumps(row) + "\n" for row in rows))
             report = check(directory, expected_ues=2, require_ul=True,

@@ -17,14 +17,21 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
     records = [json.loads(line) for line in (directory / "ue-kpis.jsonl").read_text().splitlines() if line]
     by_identity = defaultdict(list)
     by_report = defaultdict(set)
+    ul_crc_failures_by_identity = defaultdict(int)
     for row in records:
-        if row.get("phase") != "dl_measurement":
-            continue
         e2 = row.get("e2", {})
-        if e2.get("timestamp_observed") is not True:
-            continue
         research = e2.get("research", {})
         identity = (e2.get("ran_ue_id"), research.get("rnti"), research.get("ue_generation"))
+        interval = e2.get("research_interval", {})
+        if (row.get("phase") == "ul_measurement" and e2.get("timestamp_observed") is True
+                and all(type(value) is int for value in identity)
+                and interval.get("status") == "valid"):
+            ul_crc_failures_by_identity[identity] += (
+                interval.get("counter_deltas", {}).get("ul_crc_fail") or 0)
+        if row.get("phase") != "dl_measurement":
+            continue
+        if e2.get("timestamp_observed") is not True:
+            continue
         if all(type(value) is int for value in identity):
             by_identity[identity].append(row)
             by_report[row.get("timestamp")].add(identity)
@@ -75,6 +82,7 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
             delta.get("dl_final_failure") or 0 for delta in valid_intervals)
         details[str(identity)]["ul_final_failures"] = sum(
             delta.get("ul_final_failure") or 0 for delta in valid_intervals)
+        details[str(identity)]["ul_crc_failures"] = ul_crc_failures_by_identity.get(identity, 0)
         if require_ul:
             ul_grants = sum((delta.get(f"ul_round_{index}") or 0)
                             for delta in valid_intervals for index in range(4))
@@ -84,13 +92,12 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
             ul_crc_events = sum(
                 (delta.get("ul_crc_pass") or 0) + (delta.get("ul_crc_fail") or 0)
                 for delta in valid_intervals)
-            ul_crc_failures = sum(delta.get("ul_crc_fail") or 0 for delta in valid_intervals)
+            ul_crc_failures = ul_crc_failures_by_identity.get(identity, 0)
             flow = traffic.get(f"ue{identity[0]}_ul_measurement", {})
             details[str(identity)].update({
                 "valid_bsr_samples": len(valid_bsr),
                 "ul_grants": ul_grants,
                 "ul_crc_events": ul_crc_events,
-                "ul_crc_failures": ul_crc_failures,
                 "ul_receiver_bytes": flow.get("receiver_bytes"),
             })
     active = [item for item in details.values() if item["samples"] >= 2 and
