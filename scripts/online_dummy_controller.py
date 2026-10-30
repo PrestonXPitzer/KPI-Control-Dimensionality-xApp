@@ -33,13 +33,14 @@ def scripted_action(capabilities: dict, step_index: int) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True, help="YAML containing ranlab.bridge host/port settings")
-    parser.add_argument("--steps", type=int, default=4)
+    parser.add_argument("--config", default="docs/online_rl/online-controller.yaml",
+                        help="YAML containing ranlab.bridge host/port settings")
+    parser.add_argument("--steps", type=int, default=5)
     parser.add_argument("--duration-ms", type=int, default=500)
-    parser.add_argument("--output", type=Path, default=Path("online-dummy-log"))
+    parser.add_argument("--output", type=Path, default=Path("artifacts/online-dummy-controller"))
     args = parser.parse_args()
-    if args.steps < 0 or args.duration_ms < 1:
-        parser.error("--steps must be non-negative and --duration-ms positive")
+    if args.steps < 1 or args.duration_ms < 1:
+        parser.error("--steps and --duration-ms must be positive")
 
     args.output.mkdir(parents=True, exist_ok=True)
     with RanEnvironment.from_config(args.config) as env, OnlineLog(args.output) as log:
