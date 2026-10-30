@@ -1077,7 +1077,7 @@ index 9e0ddcda30..a10490f105 100644
        nr_mac_update_pdcch_closed_loop_adjust(sched_ctrl, harq_confidence != 0);
        bool success = harq_value == 0 && harq_confidence == 0;
 +      ranlab_decision_stats_t *rs = &UE->mac_stats.ranlab;
-+      if (harq_value == 2) rs->dl_dtx++;
++      if (harq_confidence == 1) rs->dl_dtx++;
 +      else if (harq_confidence != 0 || harq_value > 2) rs->dl_feedback_unreliable++;
 +      else if (harq_value == 0) rs->dl_ack++;
 +      else rs->dl_nack++;
