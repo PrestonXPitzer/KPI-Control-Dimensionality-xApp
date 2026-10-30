@@ -1,6 +1,8 @@
 import json
 import io
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from ranlab.environment import (BridgeConfig, EnvironmentError, RanEnvironment,
                                 validate_action)
@@ -96,6 +98,54 @@ class EnvironmentTests(unittest.TestCase):
             self.assertEqual(next_obs["sequence_id"], 2)
             self.assertEqual(info["applied_action"], ACTION)
             self.assertEqual(env.observe()["sequence_id"], 3)
+
+    def test_managed_reset_starts_fresh_trials_and_retries_bridge_startup(self):
+        class Process:
+            returncode = None
+            def poll(self):
+                return self.returncode
+
+        class Runner:
+            def __init__(self, _config):
+                self.starts = 0
+                self.process = Process()
+                self.log_path = Path("runner.log")
+            def start(self):
+                self.starts += 1
+            def failure_detail(self):
+                return ""
+            def stop(self):
+                self.process.returncode = 130
+
+        runner = Runner(None)
+        env = RanEnvironment(BridgeConfig(runner_config=Path("managed.yaml")),
+                             socket_factory=lambda *_: FakeSocket(),
+                             runner_factory=lambda _config: runner)
+        reset_count = 0
+        rpc_calls = 0
+
+        def rpc(message, *, timeout_s=None):
+            nonlocal reset_count, rpc_calls
+            rpc_calls += 1
+            if rpc_calls == 1:
+                raise EnvironmentError("xApp bridge 127.0.0.1:8787 unavailable: refused")
+            reset_count += 1
+            obs = observation()
+            obs["episode_id"] = f"ep-{reset_count}"
+            obs["trial_id"] = f"trial-{reset_count}"
+            return {"observation": obs, "info": {"seed_applied": False}}
+
+        env._rpc = rpc
+        try:
+            with patch("ranlab.environment.time.sleep", return_value=None):
+                first, _ = env.reset(timeout_s=5)
+                second, _ = env.reset(timeout_s=5)
+            self.assertEqual(first["trial_id"], "trial-1")
+            self.assertEqual(second["trial_id"], "trial-2")
+            self.assertEqual(runner.starts, 2)
+            self.assertEqual(rpc_calls, 3)
+        finally:
+            env.close()
 
     def test_reset_timeout_is_validated_and_sent_to_bridge(self):
         env = self.make_env()

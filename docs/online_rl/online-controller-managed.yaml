@@ -1,0 +1,11 @@
+# Opt-in runner-managed environment. reset() stops the active runner, starts
+# this trial config, and attaches to its first fresh KPM report.
+ranlab:
+  bridge:
+    host: 127.0.0.1
+    port: 8787
+    timeout_s: 10
+    expected_ues: 6
+    ue_slots: 10
+    feature_set: full
+    runner_config: ../../examples/e2-bridge-6ue.yaml

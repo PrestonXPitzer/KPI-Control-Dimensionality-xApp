@@ -18,13 +18,17 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
   `expected_latency_ms`.
 * `reset`: attach to a newly started trial and wait up to `timeout_s` (default
   10 seconds) for a KPM report newer than the reset request. A timed-out attach
-  may be retried until one reset succeeds. It must not claim to reset OAI protocol or RF state unless
-  the stack was actually restarted. Response contains `observation` and optional `info`. Once an
-  episode has been established, a reset response must change the episode or
-  trial ID; the Python client rejects the same pair so a bridge cannot present
-  an in-place counter clear as a clean reset. Starting a replacement trial is
-  currently the caller's responsibility; another reset on the same listener is
-  rejected and requires trial teardown/restart.
+  may be retried until one reset succeeds. The wire broker never resets OAI
+  protocol or RF state itself. A response contains `observation` and optional
+  `info`. Once an episode has been established, a reset response must change
+  the episode or trial ID; the Python client rejects the same pair so a bridge
+  cannot present an in-place counter clear as a clean reset. By default, the
+  caller starts and stops trials. If `ranlab.bridge.runner_config` is set,
+  `RanEnvironment` owns that runner process: each `reset()` gracefully stops
+  the current trial and starts a fresh one before attaching, and `close()`
+  stops the owned trial. The runner writes intentional stops as
+  `status: stopped`; this is a process restart, and the optional seed is not
+  applied.
 * `observe`: request `timeout_s`, `fresh`, and `after_sequence_id`; return one
   fresh aggregate report or an explicit timeout/error.
 * `step`: submit a complete action snapshot, requested post-application
@@ -95,8 +99,9 @@ availability and validity are preserved under `ues[].e2.validity`. Actual
 DL/UL selected MCS and MCS histograms are reported under `ues[].e2.research`;
 frame/slot identifiers are not currently reported. Channel settings come from
 configuration and measured SINR remains unavailable.
-Ten-UE online operation and live UE join/departure/reattachment are not
-validated.
+Ten-UE online operation is live validated. Live UE join/departure/reattachment
+events are not yet forwarded; current identity evidence covers UE IDs, RNTIs,
+and process-local generations within a trial.
 
 The Python client also rejects duplicate logical UE IDs, out-of-order reports,
 step windows overlapping the preceding observation, and step timing metadata

@@ -12,9 +12,11 @@ import json
 import math
 from pathlib import Path
 import socket
+import time
 import uuid
 
 from .config import read_yaml
+from .managed_runner import ManagedTrialRunner
 from .observation import ObservationFlattener
 
 
@@ -57,6 +59,7 @@ class BridgeConfig:
     timeout_s: float = 10.0
     expected_ues: int = 6
     trial_id: str | None = None
+    runner_config: Path | None = None
 
 
 class RanEnvironment:
@@ -70,11 +73,14 @@ class RanEnvironment:
     """
 
     def __init__(self, bridge: BridgeConfig, *, ue_slots: int = 10,
-                 feature_set: str = "full", socket_factory=socket.create_connection):
+                 feature_set: str = "full", socket_factory=socket.create_connection,
+                 runner_factory=ManagedTrialRunner):
         if not 1 <= bridge.port <= 65535 or bridge.timeout_s <= 0 or bridge.expected_ues < 1:
             raise ValueError("invalid bridge configuration")
         self.bridge = bridge
         self._socket_factory = socket_factory
+        self._managed_runner = (runner_factory(bridge.runner_config)
+                                if bridge.runner_config is not None else None)
         self._flattener = ObservationFlattener(ue_slots, feature_set)
         self._flatteners = {(ue_slots, feature_set): self._flattener}
         self._closed = False
@@ -84,18 +90,29 @@ class RanEnvironment:
         self._last_interval_end_ns = None
         self._capabilities = None
 
+    @property
+    def manages_runner(self):
+        """Whether reset/close also owns the simulation runner process."""
+        return self._managed_runner is not None
+
     @classmethod
     def from_config(cls, config_path):
         config = read_yaml(config_path) or {}
         section = config.get("ranlab", {}).get("bridge", {})
         if not isinstance(section, dict):
             raise ValueError("ranlab.bridge must be a mapping")
-        allowed = {"host", "port", "timeout_s", "expected_ues", "trial_id",
+        allowed = {"host", "port", "timeout_s", "expected_ues", "trial_id", "runner_config",
                    "ue_slots", "feature_set"}
         unknown = set(section) - allowed
         if unknown:
             raise ValueError(f"unknown ranlab.bridge setting(s): {', '.join(sorted(unknown))}")
-        bridge = BridgeConfig(**{k: section[k] for k in BridgeConfig.__dataclass_fields__ if k in section})
+        bridge_values = {k: section[k] for k in BridgeConfig.__dataclass_fields__ if k in section}
+        if "runner_config" in bridge_values:
+            runner_config = Path(bridge_values["runner_config"]).expanduser()
+            if not runner_config.is_absolute():
+                runner_config = Path(config_path).expanduser().resolve().parent / runner_config
+            bridge_values["runner_config"] = runner_config.resolve()
+        bridge = BridgeConfig(**bridge_values)
         return cls(bridge, ue_slots=section.get("ue_slots", 10),
                    feature_set=section.get("feature_set", "full"))
 
@@ -147,8 +164,34 @@ class RanEnvironment:
         if (isinstance(timeout_s, bool) or not isinstance(timeout_s, (int, float)) or
                 not math.isfinite(timeout_s) or timeout_s <= 0):
             raise ValueError("timeout_s must be finite and positive")
-        response = self._rpc({"type": "reset", "seed": seed, "timeout_s": float(timeout_s)},
-                             timeout_s=float(timeout_s) + 1)
+        request = {"type": "reset", "seed": seed, "timeout_s": float(timeout_s)}
+        if self._managed_runner is None:
+            response = self._rpc(request, timeout_s=float(timeout_s) + 1)
+        else:
+            self._managed_runner.start()
+            deadline = time.monotonic() + float(timeout_s)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    detail = self._managed_runner.failure_detail()
+                    raise EnvironmentError(
+                        f"timed out waiting for managed trial bridge; runner log: "
+                        f"{self._managed_runner.log_path}\n{detail}")
+                request["timeout_s"] = remaining
+                try:
+                    response = self._rpc(request, timeout_s=remaining + 1)
+                    break
+                except EnvironmentError as exc:
+                    process = self._managed_runner.process
+                    if process is None or process.poll() is not None:
+                        detail = self._managed_runner.failure_detail()
+                        code = None if process is None else process.returncode
+                        raise EnvironmentError(
+                            f"managed trial runner exited before bridge attach (exit {code}); "
+                            f"runner log: {self._managed_runner.log_path}\n{detail}") from exc
+                    if " unavailable:" not in str(exc):
+                        raise
+                    time.sleep(min(1.0, max(0.0, remaining)))
         observation = _validate_observation(response.get("observation"))
         if (self._episode_id is not None and observation["episode_id"] == self._episode_id and
                 observation["trial_id"] == self._trial_id):
@@ -263,6 +306,11 @@ class RanEnvironment:
                 pass
             finally:
                 self._closed = True
+                if self._managed_runner is not None:
+                    try:
+                        self._managed_runner.stop()
+                    except RuntimeError as exc:
+                        raise EnvironmentError(str(exc)) from exc
 
     def __enter__(self):
         return self

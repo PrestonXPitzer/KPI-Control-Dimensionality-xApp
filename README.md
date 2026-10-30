@@ -196,8 +196,23 @@ python3 scripts/online_dummy_controller.py --config docs/online_rl/online-contro
 
 The external client attaches to a trial already started by the runner. Its
 first `reset()` waits for a KPM report newer than the reset request. Another
-reset on that listener fails clearly and requires stopping and starting a new
-trial; the bridge does not reset OAI/RF state or apply the requested seed.
+reset on that listener fails clearly unless the client config opts into
+runner-managed mode. With `runner_config` set in
+`docs/online_rl/online-controller-managed.yaml`, `reset()` gracefully stops
+the owned trial, starts a fresh runner process, and attaches to its first KPM
+report. This resets OAI/RF state by restarting the trial containers; it does
+not apply the requested seed. Intentional stops are recorded with status
+`stopped`, and runner logs are saved under `artifacts/managed-runners/`.
+
+The dummy controller can verify a restart in one process by setting
+`--episodes 2`. For example:
+
+```bash
+python3 scripts/online_dummy_controller.py \
+  --config docs/online_rl/online-controller-managed.yaml \
+  --steps 1 --episodes 2 --connect-timeout-s 600 \
+  --output "artifacts/online-m3-managed-$(date +%Y%m%d-%H%M%S)"
+```
 
 ```python
 from ranlab import RanEnvironment

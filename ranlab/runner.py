@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import ipaddress
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -1089,7 +1090,10 @@ def _run(config, directory, project, manifest):
         result.update(status="passed", kpi_records=len(records), validated_kpi_records=len(records),
                       traffic=traffic, observations=observations)
     except KeyboardInterrupt:
-        result["error"] = "Trial interrupted; diagnostics and cleanup attempted"
+        if os.environ.get("RANLAB_MANAGED_RUNNER") == "1":
+            result.update(status="stopped", error="Trial stopped by managed environment request")
+        else:
+            result["error"] = "Trial interrupted; diagnostics and cleanup attempted"
     except (OSError, ValueError, TrialError, subprocess.SubprocessError) as exc:
         result["error"] = str(exc)
     finally:

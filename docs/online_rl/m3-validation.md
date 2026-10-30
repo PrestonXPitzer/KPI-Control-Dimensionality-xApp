@@ -126,7 +126,25 @@ timestamp. The two cap-4 actions were followed by `dl_last_mcs` 4 for all ten
 UEs; cap-20 observations remained at or below 20.
 
 Ten-UE attach, observation, control, telemetry transport, and teardown are
-live-validated. Runner-managed restart/reset and live UE join/departure/
-reattachment events remain unverified. `reset()` attaches to a fresh report
-from a trial started by the runner; it does not restart OAI/RFSim or apply a
-seed.
+live-validated. Live UE join/departure/reattachment events remain unverified.
+
+## Runner-managed reset and shutdown, 2026-10-30
+
+With `docs/online_rl/online-controller-managed.yaml`, one controller process
+called `reset()` twice using `--episodes 2`. It produced fresh trial IDs
+`ranlab-20261030-154812-8aba0780` and
+`ranlab-20261030-155258-9607c58d`, with different bridge episode IDs. Each
+trial returned a six-UE reset observation and one applied action with E2
+acknowledgement and scheduler readback. The first reset stopped the first
+trial before starting the second; both old-runner `result.json` files were
+tagged `failed` because intentional interruption was not yet distinguished
+from an error, but both have no `cleanup_error`, and all containers were
+removed before the next trial started.
+
+Managed stop status was then verified with trial
+`ranlab-20261030-155813-85319e1b`. After one applied action, controller
+`close()` interrupted the owned trial; its `result.json` records
+`status: stopped`, no cleanup error, and no remaining Docker containers. This verifies
+the runner's explicit stop path. The seed argument remains unapplied and is
+reported as such by the bridge. Runner output is retained in
+`artifacts/managed-runners/`.
