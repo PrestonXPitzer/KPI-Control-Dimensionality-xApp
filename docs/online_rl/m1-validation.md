@@ -47,10 +47,25 @@
   group membership and socket access were correct, but `_ping`, `docker info`,
   and `docker ps` timed out. A clean run and teardown are still required after
   Docker recovers.
-- The next UL validation profile is
-  `examples/e2-m1-6ue-bidirectional.yaml`; run the same telemetry checker with
-  `--require-ul` to require per-UE BSR age/value, UL grant and CRC counters,
-  and positive receiver bytes. This profile has not yet been run.
+- The bidirectional profile uses `examples/e2-m1-6ue-bidirectional.yaml`; the
+  live results are recorded below.
+
+## Six-UE bidirectional BSR and CRC telemetry, 2026-10-30
+
+- Trial `ranlab-20261030-035858-cbdd940e` used
+  `examples/e2-m1-6ue-bidirectional.yaml`; `result.json` reports `passed` and
+  the stack shut down cleanly.
+- `python3 scripts/check_m1_telemetry.py <artifact-directory> --require-ul`
+  passed. All six UEs had 31 valid BSR estimate and age samples, changing DL
+  queues, 565–598 UL grants, 566–598 UL CRC outcomes, and positive UL receiver
+  bytes. Each UL flow delivered about 7.5 MB during the 30-second measurement.
+- `python3 -m ranlab.m1_validation <artifact-directory>` passed for all six
+  service RNTIs. RLC DL arrival/receiver-byte ratios were 1.0396–1.0430; this
+  remains correlation across layers and measurement windows.
+- This validates nominal BSR, UL grant, and UL CRC counter transport under
+  independent simultaneous DL/UL flows. It does not exercise an UL CRC failure
+  or a terminal HARQ discard.
+
 - `examples/e2-m1-6ue-harq-stress.yaml` adds a post-attach impairment profile
   and two-attempt HARQ limit. It is intended to exercise terminal outcomes;
   use `--require-ul --require-final-failure` and treat a failed gate as no
@@ -81,11 +96,12 @@ before its traffic phase: one UE's UPF session lacked a downlink rule and the
 AMF reported a missing SMF session URI. The successful run used sequential
 attachment and checked each UE's data path before starting the next one.
 
-This validates only the measured subset under one traffic and channel setup.
-M1 is **not complete**. The live run validates MCS grant distributions,
-nonempty RLC delay histograms, and nominal ACK/NACK accounting, but does not
-validate DTX/unreliable feedback or final HARQ discard. Independent timing
-ground truth for the delay bins, UL traffic and BSR behavior, and RLC bearer
-reestablishment within a MAC UE generation still need validation. Keep
-unobservable UL arrivals unavailable. The Python online bridge and M2 controls
-are separate, still-unfinished work.
+These trials validate measured subsets under nominal and one-way traffic and
+channel setups. M1 is **not complete**. The live evidence now covers MCS grant
+distributions, nonempty RLC delay histograms, nominal ACK/NACK accounting, and
+BSR/UL grants/CRC outcomes during simultaneous traffic. DTX/unreliable
+feedback, UL CRC failures, and terminal HARQ discard remain unvalidated.
+Independent timing ground truth for delay bins and RLC bearer reestablishment
+within a MAC UE generation also remain open. Keep unobservable UL arrivals
+unavailable. The Python online bridge and M2 controls are separate,
+still-unfinished work.
