@@ -66,11 +66,29 @@
   independent simultaneous DL/UL flows. It does not exercise an UL CRC failure
   or a terminal HARQ discard.
 
-- `examples/e2-m1-6ue-harq-stress.yaml` adds a post-attach impairment profile
-  and two-attempt HARQ limit. It is intended to exercise terminal outcomes;
-  use `--require-ul --require-final-failure` and treat a failed gate as no
-  terminal-failure evidence. The configured RFsim SNR remains distinct from
-  measured SINR. This profile also has not yet been run.
+## Six-UE impaired-link terminal HARQ validation, 2026-10-30
+
+- Trial `ranlab-20261030-042331-f3e26c86` used
+  `examples/e2-m1-6ue-harq-stress.yaml`. `result.json` reports `passed` with
+  `cleanup_error: null`. A preceding run at -50 dB failed its DL iperf phase
+  before telemetry validation; it is not counted as evidence. The committed
+  profile uses -40 dB, a tested traffic boundary.
+- `channel-events.jsonl` records the -40 dB AWGN impairment actually applied
+  to all six UEs in both directions during measurement. This is configured
+  RFsim channel state, not measured instantaneous SINR.
+- `python3 scripts/check_m1_telemetry.py <artifact-directory> --require-ul
+  --require-final-failure` passed. Six simultaneous UE contexts each had 43
+  valid intervals, valid BSR samples, UL grants and CRC outcomes, and positive
+  UL receiver bytes (about 7.5 MB per UE). MCS-bin totals matched grant-round
+  deltas in DL and UL, and every UE had a nonempty DL RLC delay histogram.
+- The run observed one terminal DL HARQ discard for UE record RAN UE ID 4,
+  RNTI 26693. Its completion-only final-failure ratio in the interval was
+  0.00658. The other five UE records had no terminal DL failure; no UL terminal
+  failures were observed. This validates a nonzero terminal-failure path and
+  its completed-only denominator under this profile.
+- This run does not validate UL CRC failures, DL DTX/unreliable feedback, or
+  independent delay-bin accuracy. It also does not validate RLC bearer reset
+  tracking within one MAC UE generation.
 
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 
@@ -96,12 +114,12 @@ before its traffic phase: one UE's UPF session lacked a downlink rule and the
 AMF reported a missing SMF session URI. The successful run used sequential
 attachment and checked each UE's data path before starting the next one.
 
-These trials validate measured subsets under nominal and one-way traffic and
-channel setups. M1 is **not complete**. The live evidence now covers MCS grant
-distributions, nonempty RLC delay histograms, nominal ACK/NACK accounting, and
-BSR/UL grants/CRC outcomes during simultaneous traffic. DTX/unreliable
-feedback, UL CRC failures, and terminal HARQ discard remain unvalidated.
-Independent timing ground truth for delay bins and RLC bearer reestablishment
-within a MAC UE generation also remain open. Keep unobservable UL arrivals
-unavailable. The Python online bridge and M2 controls are separate,
-still-unfinished work.
+These trials validate M1 telemetry paths under nominal bidirectional traffic
+and an impaired-link terminal-failure case. The live evidence covers MCS grant
+distributions, nonempty RLC delay histograms, nominal ACK/NACK accounting,
+BSR/UL grants/CRC outcomes, and one nonzero terminal DL HARQ discard. Remaining
+validation gaps are DL DTX/unreliable feedback, UL CRC failures, independent
+timing ground truth for delay bins, and RLC bearer reestablishment within one
+MAC UE generation. Keep unobservable UL arrivals unavailable. These gaps mean
+M1 is not yet fully validated; the Python online bridge and M2 controls are
+separate, still-unfinished work.
