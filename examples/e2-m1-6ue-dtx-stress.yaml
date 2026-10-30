@@ -24,7 +24,7 @@ channel:
   profile:
     - phase: dl_measurement
       at_seconds: 4
-      snr_db: -48
+      snr_db: -44
     - phase: ul_warmup
       at_seconds: 0
       snr_db: 64
