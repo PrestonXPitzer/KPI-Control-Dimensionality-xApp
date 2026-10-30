@@ -11,13 +11,16 @@ from pathlib import Path
 
 
 def check(directory, expected_ues, require_ul=False, require_final_failure=False,
-          require_ul_crc_failure=False):
+          require_ul_crc_failure=False, require_dl_dtx=False,
+          require_dl_unreliable=False):
     directory = Path(directory)
     result = json.loads((directory / "result.json").read_text())
     records = [json.loads(line) for line in (directory / "ue-kpis.jsonl").read_text().splitlines() if line]
     by_identity = defaultdict(list)
     by_report = defaultdict(set)
     ul_crc_failures_by_identity = defaultdict(int)
+    dl_feedback_counts_by_identity = defaultdict(lambda: {"dl_dtx": 0,
+                                                           "dl_feedback_unreliable": 0})
     for row in records:
         e2 = row.get("e2", {})
         research = e2.get("research", {})
@@ -28,6 +31,12 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
                 and interval.get("status") == "valid"):
             ul_crc_failures_by_identity[identity] += (
                 interval.get("counter_deltas", {}).get("ul_crc_fail") or 0)
+        if (e2.get("timestamp_observed") is True
+                and all(type(value) is int for value in identity)
+                and interval.get("status") == "valid"):
+            for counter in dl_feedback_counts_by_identity[identity]:
+                dl_feedback_counts_by_identity[identity][counter] += (
+                    interval.get("counter_deltas", {}).get(counter) or 0)
         if row.get("phase") != "dl_measurement":
             continue
         if e2.get("timestamp_observed") is not True:
@@ -83,6 +92,8 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
         details[str(identity)]["ul_final_failures"] = sum(
             delta.get("ul_final_failure") or 0 for delta in valid_intervals)
         details[str(identity)]["ul_crc_failures"] = ul_crc_failures_by_identity.get(identity, 0)
+        details[str(identity)].update(dl_feedback_counts_by_identity.get(
+            identity, {"dl_dtx": 0, "dl_feedback_unreliable": 0}))
         if require_ul:
             ul_grants = sum((delta.get(f"ul_round_{index}") or 0)
                             for delta in valid_intervals for index in range(4))
@@ -92,7 +103,6 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
             ul_crc_events = sum(
                 (delta.get("ul_crc_pass") or 0) + (delta.get("ul_crc_fail") or 0)
                 for delta in valid_intervals)
-            ul_crc_failures = ul_crc_failures_by_identity.get(identity, 0)
             flow = traffic.get(f"ue{identity[0]}_ul_measurement", {})
             details[str(identity)].update({
                 "valid_bsr_samples": len(valid_bsr),
@@ -120,6 +130,12 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
     if require_ul_crc_failure:
         checks["ul_crc_failure_observed"] = any(
             item.get("ul_crc_failures", 0) > 0 for item in details.values())
+    if require_dl_dtx:
+        checks["dl_dtx_observed"] = any(item.get("dl_dtx", 0) > 0
+                                         for item in details.values())
+    if require_dl_unreliable:
+        checks["dl_feedback_unreliable_observed"] = any(
+            item.get("dl_feedback_unreliable", 0) > 0 for item in details.values())
     return {"status": "passed" if all(checks.values()) else "failed", "checks": checks,
             "ue_contexts": details,
             "scope": "Limited captured-telemetry smoke check; not complete M1 validation.",
@@ -137,12 +153,18 @@ def main():
                         help="require at least one terminal DL or UL HARQ discard")
     parser.add_argument("--require-ul-crc-failure", action="store_true",
                         help="require at least one observed UL CRC failure")
+    parser.add_argument("--require-dl-dtx", action="store_true",
+                        help="require at least one observed DL HARQ DTX")
+    parser.add_argument("--require-dl-unreliable", action="store_true",
+                        help="require at least one unreliable DL HARQ feedback event")
     args = parser.parse_args()
     if args.expected_ues < 1:
         parser.error("--expected-ues must be positive")
     report = check(args.trial_directory, args.expected_ues, require_ul=args.require_ul,
                    require_final_failure=args.require_final_failure,
-                   require_ul_crc_failure=args.require_ul_crc_failure)
+                   require_ul_crc_failure=args.require_ul_crc_failure,
+                   require_dl_dtx=args.require_dl_dtx,
+                   require_dl_unreliable=args.require_dl_unreliable)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "passed" else 1
 

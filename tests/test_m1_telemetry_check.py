@@ -42,16 +42,18 @@ class M1TelemetryCheckTests(unittest.TestCase):
                             "e2": {"timestamp_observed": True, "ran_ue_id": ue,
                                    "research": {"rnti": 100 + ue, "ue_generation": ue},
                                    "research_interval": {"status": "valid", "counter_deltas": {
-                                       "ul_crc_fail": 1}}},
+                                       "ul_crc_fail": 1, "dl_feedback_unreliable": 1}}},
                         })
             (directory / "ue-kpis.jsonl").write_text(
                 "".join(json.dumps(row) + "\n" for row in rows))
             report = check(directory, expected_ues=2, require_ul=True,
-                           require_final_failure=True, require_ul_crc_failure=True)
+                           require_final_failure=True, require_ul_crc_failure=True,
+                           require_dl_unreliable=True)
             self.assertEqual(report["status"], "passed")
             self.assertTrue(report["checks"]["ues_with_bsr_grants_crc_and_ul_traffic"])
             self.assertTrue(report["checks"]["terminal_harq_failure_observed"])
             self.assertTrue(report["checks"]["ul_crc_failure_observed"])
+            self.assertTrue(report["checks"]["dl_feedback_unreliable_observed"])
 
     def test_require_ul_crc_failure_fails_when_all_crc_events_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
