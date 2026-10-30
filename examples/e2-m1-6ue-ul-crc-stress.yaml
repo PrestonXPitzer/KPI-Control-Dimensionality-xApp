@@ -1,0 +1,43 @@
+# Keep DL nominal while impairing only UL so CRC failure telemetry can be
+# exercised without starving the downlink measurement flow. RFsim SNR is a
+# configured channel input, not measured instantaneous SINR.
+e2:
+  enabled: true
+
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+  controller: rfsim_telnet
+  profile:
+    - phase: ul_measurement
+      at_seconds: 4
+      snr_db: -45
+
+scenario:
+  ue_count: 6
+  sequential_attach: true
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30
