@@ -90,6 +90,26 @@
   independent delay-bin accuracy. It also does not validate RLC bearer reset
   tracking within one MAC UE generation.
 
+## Six-UE UL CRC failure validation, 2026-10-30
+
+- Trial `ranlab-20261030-044428-6b784201` used
+  `examples/e2-m1-6ue-ul-crc-stress.yaml`, which keeps DL at nominal channel
+  conditions and applies -44 dB AWGN only during the UL measurement phase.
+  `result.json` reports `passed`; teardown completed cleanly.
+- The channel event record confirms the UL-only impairment was applied. All
+  six UL receiver flows completed at approximately 2 Mbps, with about 7.5 MB
+  received per UE. E2 collected 456 indications and the RLC arrival/traffic
+  validation command passed.
+- `python3 scripts/check_m1_telemetry.py <artifact-directory> --require-ul
+  --require-ul-crc-failure` passed after the checker was corrected to evaluate
+  UL CRC deltas in the `ul_measurement` phase. It observed 24 CRC failures:
+  UE contexts 1, 2, 3, 4, and 6 reported 4, 6, 6, 4, and 4 failures
+  respectively; context 5 had zero. All six reported CRC events and positive
+  receiver bytes.
+- The -42 dB profile retained all flows but produced no CRC failures. A -45 dB
+  probe did produce failures but lost UE6's UL data path, so it failed the
+  trial and is excluded from validation evidence.
+
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 
 - Build: `scripts/build-e2-images.sh` completed with E2AP V3 and KPM V3.00.
@@ -117,9 +137,9 @@ attachment and checked each UE's data path before starting the next one.
 These trials validate M1 telemetry paths under nominal bidirectional traffic
 and an impaired-link terminal-failure case. The live evidence covers MCS grant
 distributions, nonempty RLC delay histograms, nominal ACK/NACK accounting,
-BSR/UL grants/CRC outcomes, and one nonzero terminal DL HARQ discard. Remaining
-validation gaps are DL DTX/unreliable feedback, UL CRC failures, independent
-timing ground truth for delay bins, and RLC bearer reestablishment within one
-MAC UE generation. Keep unobservable UL arrivals unavailable. These gaps mean
-M1 is not yet fully validated; the Python online bridge and M2 controls are
-separate, still-unfinished work.
+BSR/UL grants/CRC outcomes including nonzero UL CRC failures, and one nonzero
+terminal DL HARQ discard. Remaining validation gaps are DL DTX/unreliable
+feedback, independent timing ground truth for delay bins, and RLC bearer
+reestablishment within one MAC UE generation. Keep unobservable UL arrivals
+unavailable. These gaps mean M1 is not yet fully validated; the Python online
+bridge and M2 controls are separate, still-unfinished work.
