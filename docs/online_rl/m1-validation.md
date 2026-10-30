@@ -162,8 +162,8 @@ traffic, values changed across measurement intervals, and all six UE contexts
 remained separated through traffic and E2 identity checks. The
 requirement-level audit is repeatable with `scripts/audit_m1_telemetry.py`.
 The documented availability and timing limits remain part of the measurement
-contract. M2 online controls and the live Python bridge are separate,
-unfinished milestones.
+contract. The M2 scheduled E2 control milestone is now validated in
+`m2-validation.md`; the live Python bridge remains a separate next milestone.
 
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 

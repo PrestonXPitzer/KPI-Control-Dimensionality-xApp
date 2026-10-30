@@ -65,15 +65,15 @@ and attachment generation; resolving an RNTI alone after reuse is unsafe.
 
 | Control | Scope and units | Dynamic path | Current evidence / limit |
 |---|---|---|---|
-| DL MCS cap | Cell-wide integer MCS index, 0–28 | E2 RC atomic snapshot or legacy telnet snapshot | E2 outcome carries effective value and scheduler-side applied timestamp; harness schedules actions before xApp run. |
-| UL MCS cap | Cell-wide integer MCS index, 0–28 | Same | Same. |
-| DL/UL HARQ round limits | Cell-wide integer, 1–4 | Same | Existing action can change these settings; not a priority for neural control. |
-| Minimum grant PRB | Cell-wide integer PRBs, validated by configuration | Same | Not per-UE. |
+| DL MCS cap | Cell-wide integer MCS index, 0–28 | E2 RC atomic snapshot or legacy telnet snapshot | M2 live trial applied cap 20 then 4; all six UEs' actual selected DL MCS fell to and stayed at 4 in the post-application window. E2 outcome matched each requested snapshot. |
+| UL MCS cap | Cell-wide integer MCS index, 0–28 | E2 RC atomic snapshot or legacy telnet snapshot | E2 path validates and reads back the value; scheduler effect has not been isolated in a live test. |
+| DL/UL HARQ round limits | Cell-wide integer, 1–4 | Same | E2 path validates and reads back both values; scheduler/HARQ effect has not been isolated in a live test. |
+| Minimum grant PRB | Cell-wide integer PRBs, validated by configuration | Same | E2 path validates and reads back the value; scheduling effect has not been isolated in a live test. Not per-UE. |
 | Per-UE PF weight / priority | Per UE | None | Not implemented. |
 | Per-UE MCS cap | Per UE | None | Not implemented. |
 | BLER target / scheduler selection / HARQ process count | Cell/configuration | Startup configuration only | No safe online action. |
 
-The current E2 xApp reads a complete action schedule from a file. It discovers the private action and checks request acknowledgement/outcome and effective-value readback. E2 acceptance and scheduler-side application are distinguished in the private outcome. The Python client and wire contract now exist, but the patched xApp still has no controller-facing request socket, runtime action queue, or action conflict/duplicate protocol; do not treat the API as live-integrated yet, and do not treat the legacy telnet backend as E2 control.
+The M2 E2 control path is live-validated for cell-wide snapshots: the xApp discovers the private action, submits complete actions through E2, and records the action epoch, acknowledgement, scheduler outcome and effective-value readback. The gNB applies at the scheduler boundary and subsequent actual MCS telemetry confirms the cap. The current xApp still reads a schedule file; it has no controller-facing request socket, runtime action queue, or external request conflict/duplicate protocol. The Python client is therefore not live-integrated, and the legacy telnet backend is not E2 control.
 
 ## Build and runtime dependencies
 
@@ -94,6 +94,7 @@ E2 service model and xApp changes are patch artifacts applied during image const
 |---|---|---|
 | P0 | Add a versioned live observation/identity model and masked deterministic flattening | Python-only; the flattening utility is implemented in `ranlab/observation.py`. |
 | P0 | M1 scheduler, buffer, HARQ, and resource telemetry | Validated against a controlled six-UE live capture with per-UE field, counter, identity, and traffic checks; remaining accuracy and lifecycle limits are documented in `m1-validation.md`. |
+| P0 | M2 cell-wide E2 scheduler control | Validated for DL MCS cap 20→4 with exact E2 readback and post-application selected-MCS evidence across six UEs; see `m2-validation.md`. External Python request IPC and per-UE actions are not part of this validation. |
 | P0 | Add xApp request IPC, request IDs, bounded queues, duplicate/stale rejection, action receipts, and concurrent KPM receive | Python client/protocol contract are implemented in-repo; the FlexRIC C listener, queue, E2-thread integration, build, and live validation remain outstanding. Medium/high effort. |
 | P0 | Per-UE weights and MCS caps with stable UE identity and scheduler-boundary application | Requires scheduler changes and identity lifecycle hooks; currently unsupported. High effort. |
 | P1 | Complete `RanEnvironment` lifecycle/streaming API and non-overlapping monotonic measurement windows over the bridge | Synchronous client methods and schema checks are implemented; streaming iterator/callback, bridge implementation, and episode process lifecycle depend on the C IPC work above. |

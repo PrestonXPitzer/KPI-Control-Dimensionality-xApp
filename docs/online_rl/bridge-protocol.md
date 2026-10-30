@@ -65,9 +65,13 @@ or `unknown`, never claim slot precision.
 `step` returns an observation after the effective boundary and does not
 silently reuse an overlapping/stale report. The bridge must avoid blocking its
 KPM receive callback on Python; action requests and logging should use bounded
-queues and worker context. The present xApp patch has neither this listener
-nor an on-demand action queue. Thus protocol/client unit tests do not imply
-live interoperability until the C bridge is implemented and rebuilt.
+queues and worker context. The M2 schedule-driven control path has been
+live-validated separately: the xApp submits a cell-wide snapshot over E2,
+receives scheduler readback, and the MCS cap is visible in later KPM
+selected-MCS fields. The present xApp patch still has neither this listener
+nor an on-demand action queue. Thus this M2 result and protocol/client unit
+tests do not imply live interoperability with `RanEnvironment`; that requires
+the C bridge to be implemented and rebuilt.
 
 The Python client also rejects duplicate logical UE IDs, out-of-order reports,
 step windows overlapping the preceding observation, and step timing metadata
