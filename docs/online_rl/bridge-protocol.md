@@ -18,7 +18,10 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
   `expected_latency_ms`.
 * `reset`: request explicit teardown and start of a new trial/episode. It must
   not claim to reset OAI protocol or RF state unless the stack was actually
-  restarted. Response contains `observation` and optional `info`.
+  restarted. Response contains `observation` and optional `info`. Once an
+  episode has been established, a reset response must change the episode or
+  trial ID; the Python client rejects the same pair so a bridge cannot present
+  an in-place counter clear as a clean reset.
 * `observe`: request `timeout_s`, `fresh`, and `after_sequence_id`; return one
   fresh aggregate report or an explicit timeout/error.
 * `step`: submit a complete action snapshot, requested `duration_ms`, and

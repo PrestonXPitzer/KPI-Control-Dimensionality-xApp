@@ -97,6 +97,15 @@ class EnvironmentTests(unittest.TestCase):
             self.assertEqual(info["applied_action"], ACTION)
             self.assertEqual(env.observe()["sequence_id"], 3)
 
+    def test_reset_rejects_bridge_response_without_a_new_episode_or_trial(self):
+        env = self.make_env()
+        try:
+            env.reset()
+            with self.assertRaisesRegex(EnvironmentError, "did not restart"):
+                env.reset()
+        finally:
+            env.close()
+
     def test_action_must_be_advertised_dynamic_and_in_scope(self):
         env = self.make_env()
         try:

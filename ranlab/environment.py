@@ -142,6 +142,9 @@ class RanEnvironment:
             raise ValueError("seed must be a non-negative integer or None")
         response = self._rpc({"type": "reset", "seed": seed})
         observation = _validate_observation(response.get("observation"))
+        if (self._episode_id is not None and observation["episode_id"] == self._episode_id and
+                observation["trial_id"] == self._trial_id):
+            raise EnvironmentError("reset returned the same episode and trial; bridge did not restart the simulation")
         self._episode_id = observation["episode_id"]
         self._trial_id = observation["trial_id"]
         self._last_sequence = observation["sequence_id"]
