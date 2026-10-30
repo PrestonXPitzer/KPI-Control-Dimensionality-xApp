@@ -256,6 +256,11 @@ class RanEnvironment:
         if not self._closed:
             try:
                 self._rpc({"type": "close"})
+            except EnvironmentError:
+                # The protocol uses one connection per request, so there is
+                # no persistent client session to release when the bridge is
+                # already gone. Do not mask the original controller error.
+                pass
             finally:
                 self._closed = True
 

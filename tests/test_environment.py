@@ -113,6 +113,13 @@ class EnvironmentTests(unittest.TestCase):
         finally:
             env.close()
 
+    def test_close_is_best_effort_when_the_bridge_has_already_stopped(self):
+        def unavailable(*_):
+            raise OSError("connection refused")
+        env = RanEnvironment(BridgeConfig(), socket_factory=unavailable)
+        env.close()
+        self.assertTrue(env._closed)
+
     def test_reset_rejects_bridge_response_without_a_new_episode_or_trial(self):
         env = self.make_env()
         try:
