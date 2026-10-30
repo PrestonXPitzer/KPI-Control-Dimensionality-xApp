@@ -1,0 +1,9 @@
+# Client settings for examples/e2-bridge-10ue.yaml.
+ranlab:
+  bridge:
+    host: 127.0.0.1
+    port: 8787
+    timeout_s: 10
+    expected_ues: 10
+    ue_slots: 10
+    feature_set: full

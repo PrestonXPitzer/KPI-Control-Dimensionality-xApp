@@ -362,9 +362,11 @@ The implementation adapts the [OAI RFsimulator deployment](https://github.com/OP
 
 ## Online RL interface status
 
-The E2 integration includes scheduled trials and a live external Python request bridge for cell-wide controls. The bridge explicitly rejects an in-session reset because the runner owns trial lifecycle. Per-UE actions and ten-UE live bridge operation remain unavailable. The old `online_controller` uses a local gNB telnet path and is not an E2 bridge. See [the architecture inventory](docs/online_rl/architecture.md) and [capability matrix](docs/online_rl/capability-matrix.md) for evidence and remaining work.
+The E2 integration includes scheduled trials and a live external Python request bridge for cell-wide controls. The bridge attaches to a runner-started trial; it does not restart OAI/RFSim on `reset()`. Per-UE actions and live UE join/departure events remain unavailable. Six-UE and ten-UE Python observation/control runs have passed, including selected-MCS cap effects. The old `online_controller` uses a local gNB telnet path and is not an E2 bridge. See [the architecture inventory](docs/online_rl/architecture.md) and [capability matrix](docs/online_rl/capability-matrix.md) for evidence and remaining work.
 
 `python3 scripts/online_dummy_controller.py --config docs/online_rl/online-controller.yaml` provides a fixed scripted external policy and writes observations and action receipts through the bounded online logger. The script checks bridge-advertised capabilities before submitting actions.
+
+For the ten-UE online scalability run, start `python3 -m ranlab run --config examples/e2-bridge-10ue.yaml`, then in a second terminal run `python3 scripts/online_dummy_controller.py --config docs/online_rl/online-controller-10ue.yaml --steps 5 --output "artifacts/online-m3-10ue-$(date +%Y%m%d-%H%M%S)" --connect-timeout-s 600`. The matched ten-UE image build and live result are recorded in [m3-validation.md](docs/online_rl/m3-validation.md).
 
 Six-UE contention and heterogeneous offered-rate trials, a changing channel-profile trial, and config-verified artifact replay have passed live runs. Their traffic, KPM, telemetry-audit, and replay-provenance evidence is in the [M4 validation record](docs/online_rl/m4-validation.md). The changing-channel and heterogeneous-rate cases were validated as separate trial profiles. The separate M3 live Python API evidence is in [m3-validation.md](docs/online_rl/m3-validation.md).
 

@@ -47,8 +47,10 @@ live-validated.** The channel profile and heterogeneous offered-rate replay
 are separate profiles;
 this record does not claim they were combined in one run. Configured RFsim
 channel values are settings, not measured SINR. These are finite trial
-episodes. Separate M3 trials validate the live Python-to-xApp bridge, five
-Python-driven E2 actions, post-action observation timing, and forwarding of
-private M1 telemetry including selected MCS; see `m3-validation.md`.
-Runner-managed restart/reset, live UE lifecycle events, and ten-UE online
-operation remain M3 gaps.
+episodes. Separate M3 trials validate the live Python-to-xApp bridge at six
+and ten UEs, five Python-driven E2 actions, post-action observation timing,
+and forwarding of private M1 telemetry including selected MCS; see
+`m3-validation.md`.
+Runner-managed restart/reset and live UE join/departure/reattachment events
+remain M3 gaps. Ten-UE online operation has a separate passing live run
+recorded in `m3-validation.md`.

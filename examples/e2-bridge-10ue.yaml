@@ -1,0 +1,33 @@
+# Optional M3 ten-UE scalability run. Start this runner, then attach the
+# external controller configured by docs/online_rl/online-controller-10ue.yaml.
+e2:
+  enabled: true
+  control:
+    mode: bridge
+    bridge:
+      duration_seconds: 84
+      report_period_ms: 1000
+      port: 8787
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+
+scenario:
+  ue_count: 10
+  sequential_attach: true
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 0.05
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 0.05
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30

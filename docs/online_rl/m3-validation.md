@@ -55,8 +55,9 @@ The UE keys in this run were derived from RAN UE IDs. The expanded payload
 also includes the current numeric RNTI and MAC UE generation under
 `e2.research`, but does not publish authoritative join/departure or
 reattachment events; full live identity lifecycle remains unvalidated.
-Ten-UE online operation is also unverified. Separate static M4 traffic,
-channel-profile, and replay validation is recorded in `m4-validation.md`.
+Ten-UE online operation was still unverified at this point. Separate static
+M4 traffic, channel-profile, and replay validation is recorded in
+`m4-validation.md`.
 
 ## Expanded telemetry follow-up attempt, 2026-10-30
 
@@ -93,6 +94,39 @@ control effect. Frame/slot synchronization remains unavailable. The latest
 trial demonstrates first-report retry and close behavior in operation; a
 second controller attaching after close is covered by a broker unit test.
 
-The saved online logs are in `artifacts/online-m3-telemetry-6/`. Runner-managed
-restart/reset, live UE lifecycle events, and ten-UE online operation remain
-unverified.
+The saved online logs are in `artifacts/online-m3-telemetry-6/`.
+
+## Live ten-UE online scalability run, 2026-10-30
+
+Two initial attempts exposed separate E2AP size limits. Trial
+`ranlab-20261030-150544-f02a18b2` confirmed ten gNB UE contexts but aborted in
+the gNB E2AP encoder when a private Format-3 indication exceeded its 32 KiB
+output buffer. Trial `ranlab-20261030-152158-781a3523` used a 1 MiB encoder
+buffer and registered all ten UEs, but the near-RT-RIC exited with code 139
+after KPM subscriptions. The receiver used a fixed 32 KiB SCTP buffer. These
+failed attempts are retained as diagnostics and are not counted as passed
+trials.
+
+The encoder and SCTP receive buffers now both allow 1 MiB, and the OAI build
+cache key includes the FlexRIC patch digest so changes to the nested FlexRIC
+source cannot silently reuse stale OAI build output. The resulting image was
+used by trial `ranlab-20261030-153723-8e0c98ad`, which passed and completed
+clean Compose teardown. It recorded 176 E2 KPM indications, 880 per-UE
+records, and 176 cell records. The runner manifest labels confirm the pinned
+OAI/FlexRIC revisions and updated FlexRIC patch digest `d78ac25a0d87`.
+
+An independent controller process logged six cell observations (reset plus
+five steps), 60 per-UE rows, and five action receipts under
+`artifacts/online-m3-10ue-receiver-fix-rerun/`. Every cell observation
+reported ten active UEs; each observation contained ten UE rows, each with
+134 private research values and 134 validity flags. All five controls were
+E2-acknowledged and scheduler-readback confirmed, with exact requested/applied
+action equality. Each returned interval began after the reported effective
+timestamp. The two cap-4 actions were followed by `dl_last_mcs` 4 for all ten
+UEs; cap-20 observations remained at or below 20.
+
+Ten-UE attach, observation, control, telemetry transport, and teardown are
+live-validated. Runner-managed restart/reset and live UE join/departure/
+reattachment events remain unverified. `reset()` attaches to a fresh report
+from a trial started by the runner; it does not restart OAI/RFSim or apply a
+seed.
