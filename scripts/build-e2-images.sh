@@ -40,7 +40,10 @@ git -C "$source_dir/oai/openair2/E2AP/flexric" apply --recount \
   "$repo_root/vendor/e2/flexric-online-bridge.patch"
 
 base_image="ranlab-oai-e2-base:${oai_revision}"
-build_image="ranlab-oai-e2-build:${oai_revision}-${control_revision}-${oai_control_patch_digest}"
+# The OAI build stage also compiles the pinned FlexRIC submodule, so include
+# both patch stacks in its cache key. Otherwise an xApp/E2 encoder patch can
+# silently reuse an image built with stale FlexRIC sources.
+build_image="ranlab-oai-e2-build:${oai_revision}-${control_revision}-${oai_control_patch_digest}-${flexric_patch_digest}"
 gnb_image="ranlab-oai-gnb-e2:${oai_revision}-${control_revision}"
 flexric_image="ranlab-flexric:${flexric_revision}-${flexric_image_revision}"
 docker build --build-arg TARGETARCH=amd64 --target ran-base --tag "$base_image" \

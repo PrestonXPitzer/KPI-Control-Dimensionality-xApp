@@ -538,3 +538,34 @@
      printf("RANLAB_NEURAL_MODE enabled interval_seconds=%s\n",
             getenv("RANLAB_NEURAL_INTERVAL") ? getenv("RANLAB_NEURAL_INTERVAL") : "14");
    }
+diff --git a/src/lib/e2ap/v3_01/enc/e2ap_msg_enc_asn.c b/src/lib/e2ap/v3_01/enc/e2ap_msg_enc_asn.c
+index 7a1c8c71..edc67dab 100644
+--- a/src/lib/e2ap/v3_01/enc/e2ap_msg_enc_asn.c
++++ b/src/lib/e2ap/v3_01/enc/e2ap_msg_enc_asn.c
+@@ -286,7 +286,10 @@ E2nodeComponentConfigUpdate_ItemIEs_t* copy_e2_node_component_conf_update(const
+ byte_array_t e2ap_enc_asn_pdu_ba(struct E2AP_PDU* pdu)
+ {
+   assert(pdu != NULL);
+-  byte_array_t ba = {.buf = malloc(32*1024), .len =32*1024};
++  /* Ten-UE KPM Format-3 indications with private Ranlab measurements exceed
++   * the original 32 KiB buffer. Keep headroom for the configured 16-UE limit. */
++  const size_t capacity = 1024 * 1024;
++  byte_array_t ba = {.buf = malloc(capacity), .len = capacity};
+   const bool success = encode(&ba, pdu);
+   assert(success);
+   return ba;
+diff --git a/src/lib/ep/e2ap_ep.c b/src/lib/ep/e2ap_ep.c
+index 9d4f913..0000000 100644
+--- a/src/lib/ep/e2ap_ep.c
++++ b/src/lib/ep/e2ap_ep.c
+@@ -195,8 +195,11 @@ sctp_msg_t e2ap_recv_sctp_msg(e2ap_ep_t* ep)
+   sctp_msg_t from = {0}; 
+ 
+-  from.ba.len = 32*1024;
+-  from.ba.buf = malloc(32*1024);
++  /* Match the encoder headroom for multi-UE KPM Format-3 indications. */
++  from.ba.len = 1024 * 1024;
++  from.ba.buf = malloc(from.ba.len);
+   assert(from.ba.buf != NULL && "Memory exhausted");
+ 
+   socklen_t len = sizeof(from.info.addr);
