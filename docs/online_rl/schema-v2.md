@@ -82,6 +82,7 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 | `e2.research.dl_initial_success_total`, `dl_initial_failure_total` | Private Ranlab KPM; DL HARQ handler | Cumulative resolved round-zero feedback events modulo 2^32 | Failure includes missing or unreliable feedback. Delta ratios describe feedback resolved in the interval, not a cohort of grants made in that interval. |
 | `e2.research.ul_crc_pass_total`, `ul_crc_fail_total`, `ul_initial_pass_total`, `ul_initial_fail_total`, `ul_feedback_missing_total` | Private Ranlab KPM; UL HARQ handler | Cumulative feedback events modulo 2^32 | Pass/fail follow the matched MAC receive result; fail includes no received SDU. Missing tracks skipped unmatched pending processes separately and is excluded from pass/fail. Initial counters are for round zero only. Six-UE bidirectional runs reported CRC outcomes for all UEs; an UL-only -44 dB run observed 24 CRC failures while all six receiver flows completed. |
 | `e2.research.rnti`, `ue_generation` | Private Ranlab KPM; MAC UE context | Numeric RNTI and process-local generation | A new MAC context receives a new generation. This distinguishes RNTI reuse within a process; it is not a subscriber identity and resets when the gNB restarts. |
+| `e2.research.rlc_bearer_generation` | Private Ranlab KPM; DRB 1 RLC entity | Process-local integer generation | Increments when an RLC entity is created or reestablished. It distinguishes bearer lifecycle changes within one MAC UE context, not subscriber identity; it resets on gNB restart. The latest six-UE capture received a stable value for every UE across 31 DL intervals, but did not include a reestablishment event. |
 | `e2.research.dl_rlc_buffer_bytes` | Private Ranlab KPM; DRB 1 RLC status | Bytes, sampled gauge | RLC transmit and retransmit buffer size, excluding status PDUs. Collected outside the scheduler lock and discarded if the MAC UE context changed. |
 | `e2.research.dl_rlc_hol_us` | Private Ranlab KPM; DRB 1 RLC | Microseconds, sampled head-SDU age | Null if no head SDU, the SDU predates timing activation, or the realtime clock moved backwards. In AM mode a retransmission is preferred over the new-transmission queue; age is capped at 2^32-1 microseconds. |
 | `e2.research.dl_rlc_delay_bin_00_total` through `_bin_11_total` | Private Ranlab KPM; DRB 1 RLC new-transmission path | Cumulative SDUs modulo 2^32 | Twelve bounded bins with upper limits 1, 2, 5, 10, 20, 50, 100, 200, 500, 1,000, and 5,000 ms, then over 5,000 ms. Counts once when the last segment of a timestamped SDU is first passed to MAC; not over-the-air or delivery delay. Timing begins when the KPM collector enables it; clock jumps and pre-activation SDUs are excluded. Interval bin deltas can be merged offline. A live six-UE DL run observed nonzero counts for every UE; independent delay ground truth remains outstanding. |
@@ -90,15 +91,14 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 The private `RANLAB.*` names are research extensions carried in E2SM-KPM,
 not standardized measurement names. Each UE's scheduler values are copied
 under the MAC scheduler lock and encoded afterward; they are sampled at the
-configured KPM reporting period (currently one second). The snapshot patch and
-monitor decoder have been built and exercised for selected fields in the
-trials described in `m1-validation.md`; other fields and edge cases need
-further validation.
+configured KPM reporting period (currently one second). The M1 fields and
+decoder paths are built and passed the requirement-level live audit described
+in `m1-validation.md`; accuracy and lifecycle limits remain as stated below.
 `NO_VALUE` is omitted from the numeric measurements and represented as null in
-`e2.research`. The source counter truncation and identity/reset ambiguity
-preclude deriving safe interval deltas without further lifecycle information.
-The generation permits detection of MAC UE context replacement but not every
-possible RLC bearer reestablishment within the same MAC context.
+`e2.research`. Counter decreases are treated as reset or wrap and do not yield
+a delta. MAC generation detects UE-context replacement; RLC bearer generation
+detects bearer replacement or reestablishment within a MAC context. Both
+generation sources are process-local and reset when the gNB restarts.
 
 `e2.research_interval` contains conservative deltas between consecutive
 observations of the same E2 UE ID, RNTI, and MAC generation. First samples,
@@ -108,10 +108,9 @@ uses only resolved round-zero feedback deltas; pending TBs are excluded and DL
 failures include missing/unreliable feedback. `resolved_final_failure_ratio`
 uses successful completed TBs and terminally aborted TBs; unfinished HARQ
 processes do not enter its denominator. The timestamps are Docker capture
-wall-clock timestamps, not scheduler boundaries. Bearer reset without a MAC
-generation change can still be ambiguous when a counter increases past its
-previous value; do not treat these derived RLC deltas as proven across bearer
-reestablishment. Untimestamped log lines cannot establish an interval.
+wall-clock timestamps, not scheduler boundaries. RLC deltas are suppressed
+when the RLC bearer generation is missing or changes. Untimestamped log lines
+cannot establish an interval.
 `eligible_not_scheduled` subtracts all four grant-round deltas from candidate
 count when all inputs are present and consistent; it is a pipeline-candidate
 measure, not a count of every physically possible scheduling slot.

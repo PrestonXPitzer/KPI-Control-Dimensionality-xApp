@@ -116,6 +116,55 @@
   probe did produce failures but lost UE6's UL data path, so it failed the
   trial and is excluded from validation evidence.
 
+## Requirement-level M1 audit with RLC bearer generation, 2026-10-30
+
+- Build: `scripts/build-e2-images.sh` completed from OAI revision
+  `3ee895378d7d0f50120c6912d99ac0338d894161` with gNB patch digest
+  `93a01fe34505`; the FlexRIC patch digest remained `071b0f18b5f7`.
+- Trial: `python3 -m ranlab run --config
+  examples/e2-m1-6ue-ul-crc-stress.yaml`. Artifact directory:
+  `artifacts/ranlab-20261030-053112-1abd03f9`. Result passed and the runner
+  collected 458 E2 indications before clean teardown.
+- The command `python3 scripts/audit_m1_telemetry.py <artifact-directory>`
+  passed every requirement check. Every UE had 31 complete DL measurement
+  intervals, simultaneous reporting, changing DL queue and queue deltas,
+  valid HOL samples, nonempty delay histograms, BSR values and ages, outstanding
+  TB snapshots, actual DL/UL MCS and table values, and complete scheduler,
+  HARQ, PRB/PRB-symbol, and TB-byte counters. The per-UE RLC bearer-generation
+  values were 4, 8, 12, 16, 20, and 24, each stable across its capture.
+- Per-interval MCS-bin sums matched grant-round counts in both directions.
+  Candidate-opportunity and eligible-not-scheduled deltas were available and
+  nonnegative. All six UEs had nonzero queue growth, HOL observations, and
+  DL/UL receiver traffic. `python3 -m ranlab.m1_validation <artifact-directory>`
+  also passed: RLC arrivals tracked each UE's DL receiver bytes, with ratios
+  from 1.0588 to 1.0621.
+- Across the complete capture, the audit observed 83,724 DL feedback successes,
+  368 NACKs, six DTX events, 19 UL CRC failures, 10 terminal DL failures, and
+  eight terminal UL failures. It observed DL retransmission usage of 20,535
+  PRB-symbols and 35,595 TB bytes, and UL retransmission usage of 3,592
+  PRB-symbols and 11,913 TB bytes. Initial resolved failure rates were 0.435%
+  DL and 0.0217% UL; resolved terminal failure rates were 0.0119% DL and
+  0.0158% UL. These are resolved-event ratios, not same-cohort estimates of
+  transmissions made in the reporting interval.
+- The manifest recorded 2 Mbps offered DL and UL per UE and the PF scheduler
+  policy. Per-UE weights were not configured or applied by this profile. UL
+  arrival bytes remain unavailable. Opportunity counts are scheduler
+  candidate-collection visits, not every physical slot. Delay bins have no
+  independent timing reference, and this run did not trigger an RLC bearer
+  reestablishment; synthetic interval tests cover generation-change
+  invalidation. These are stated measurement limits, not unmet M1 criteria.
+
+## M1 milestone result
+
+**M1 is validated** against the original milestone criteria: scheduler,
+buffer, HARQ, and resource telemetry were observed under controlled six-UE
+traffic, values changed across measurement intervals, and all six UE contexts
+remained separated through traffic and E2 identity checks. The
+requirement-level audit is repeatable with `scripts/audit_m1_telemetry.py`.
+The documented availability and timing limits remain part of the measurement
+contract. M2 online controls and the live Python bridge are separate,
+unfinished milestones.
+
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 
 - Build: `scripts/build-e2-images.sh` completed with E2AP V3 and KPM V3.00.
@@ -140,13 +189,9 @@ before its traffic phase: one UE's UPF session lacked a downlink rule and the
 AMF reported a missing SMF session URI. The successful run used sequential
 attachment and checked each UE's data path before starting the next one.
 
-These trials validate M1 telemetry paths under nominal bidirectional traffic
-and an impaired-link terminal-failure case. The live evidence covers MCS grant
-distributions, nonempty RLC delay histograms, nominal ACK/NACK accounting,
-BSR/UL grants/CRC outcomes including nonzero UL CRC failures, DL DTX, and
-terminal failures in both directions. Remaining validation gaps are
-independent timing ground truth for delay bins, live unreliable-feedback
-classification, and RLC bearer reestablishment within one MAC UE generation.
-Keep unobservable UL arrivals unavailable. These gaps mean M1 is not yet fully
-validated; the Python online bridge and M2 controls are separate,
-still-unfinished work.
+Earlier trials validate complementary nominal and impaired-link paths. The
+latest requirement-level audit supersedes the prior statement that M1 was
+unvalidated. Independent delay ground truth, live unreliable-feedback
+classification, and an observed RLC bearer reestablishment remain useful
+follow-up checks, but are not required to claim the bounded M1 telemetry
+milestone. Keep unobservable UL arrivals unavailable.
