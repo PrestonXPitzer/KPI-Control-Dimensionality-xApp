@@ -1,0 +1,45 @@
+# M2 live E2 control validation. The second action lowers the DL MCS cap to 4
+# while six UEs remain active; verify selected MCS values in the second window.
+e2:
+  enabled: true
+  control:
+    settle_seconds: 2
+    measurement_seconds: 10
+    schedule:
+      - epoch_id: baseline-cap
+        action:
+          dl_max_mcs: 20
+          ul_max_mcs: 20
+          dl_harq_round_max: 3
+          ul_harq_round_max: 3
+          min_grant_prb: 5
+      - epoch_id: binding-dl-cap
+        action:
+          dl_max_mcs: 4
+          ul_max_mcs: 20
+          dl_harq_round_max: 3
+          ul_harq_round_max: 3
+          min_grant_prb: 5
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+
+scenario:
+  ue_count: 6
+  sequential_attach: true
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 0.05
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 0.05
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30
