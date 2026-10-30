@@ -25,10 +25,10 @@ channel:
   profile:
     - phase: dl_measurement
       at_seconds: 4
-      snr_db: -50
+      snr_db: -40
     - phase: ul_measurement
       at_seconds: 4
-      snr_db: -50
+      snr_db: -40
 
 scenario:
   ue_count: 6
