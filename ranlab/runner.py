@@ -1177,7 +1177,33 @@ def replay_trial(source_directory):
     if requested != manifest["config"]:
         raise ValueError("replay source requested.json differs from the normalized manifest config")
 
-    result = run_trial(requested)
+    replay_config = deepcopy(requested)
+    migrations = []
+    profile = replay_config.get("channel", {}).get("profile", [])
+    if isinstance(profile, list) and any(
+            isinstance(point, dict) and "effective_channel" in point for point in profile):
+        migrated_profile = []
+        for index, point in enumerate(profile):
+            effective = point.get("effective_channel") if isinstance(point, dict) else None
+            if (not isinstance(effective, dict) or
+                    set(point) != {"phase", "at_seconds", "effective_channel"} or
+                    not {"snr_db", "path_loss_db"} <= set(effective)):
+                raise ValueError(f"replay source channel.profile[{index}] uses an unsupported legacy shape")
+            migrated_profile.append({"phase": point["phase"], "at_seconds": point["at_seconds"],
+                                     "snr_db": effective["snr_db"],
+                                     "path_loss_db": effective["path_loss_db"]})
+        replay_config["channel"]["profile"] = migrated_profile
+        migrations.append("channel.profile effective_channel to snr_db/path_loss_db (v1 to v2)")
+    normalized_replay = load_config(replay_config)
+    source_normalized = deepcopy(manifest["config"])
+    if migrations:
+        for old, new in zip(source_normalized["channel"]["profile"],
+                            normalized_replay["channel"]["profile"]):
+            old["effective_channel"] = new["effective_channel"]
+    if source_normalized != normalized_replay:
+        raise ValueError("replay migration changed experiment inputs beyond the supported schema mapping")
+
+    result = run_trial(replay_config)
     replay_directory = Path(result["artifacts"]).resolve()
     replay_record = {
         "schema_version": 1,
@@ -1185,8 +1211,9 @@ def replay_trial(source_directory):
         "source_artifact": str(source),
         "source_config_sha256": recorded_hash,
         "replay_trial_id": result.get("trial_id"),
-        "replay_config_sha256": actual_hash,
-        "inputs_match": True,
+        "replay_config_sha256": sha256(replay_directory / "requested.json"),
+        "normalized_inputs_match": True,
+        "source_schema_migrations": migrations,
         "deterministic_radio_replay": False,
         "nondeterministic_components": [
             "RFsim and radio protocol state",
