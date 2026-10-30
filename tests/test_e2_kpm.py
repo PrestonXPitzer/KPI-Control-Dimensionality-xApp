@@ -24,6 +24,7 @@ class E2KpmTests(unittest.TestCase):
                "2026-10-18T15:00:00Z RANLAB.DlRlcDelayBin03 = 2 count\n"
                "2026-10-18T15:00:00Z RANLAB.Rnti = 4660 count\n"
                "2026-10-18T15:00:00Z RANLAB.UeGeneration = 9 count\n"
+               "2026-10-18T15:00:00Z RANLAB.RlcBearerGeneration = 42 count\n"
                "2026-10-18T15:00:00Z RANLAB.DlRlcHolUs = 2400 us\n"
                "2026-10-18T15:00:00Z RANLAB.UlBsrAgeMs = 125 ms\n"
                "2026-10-18T15:00:00Z RANLAB.DlOutstandingTbBytes = 300 bytes\n"
@@ -47,6 +48,7 @@ class E2KpmTests(unittest.TestCase):
         self.assertEqual(first["dl_rlc_delay_bin_03_total"], 2)
         self.assertEqual(first["rnti"], 4660)
         self.assertEqual(first["ue_generation"], 9)
+        self.assertEqual(first["rlc_bearer_generation"], 42)
         self.assertEqual(first["dl_rlc_hol_us"], 2400)
         self.assertEqual(first["ul_bsr_age_ms"], 125)
         self.assertEqual(first["dl_outstanding_tb_bytes"], 300)

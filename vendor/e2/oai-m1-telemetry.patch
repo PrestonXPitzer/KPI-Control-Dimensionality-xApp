@@ -252,6 +252,7 @@ index 7a96cb1f4a..a05a8f8a3f 100644
 +
 +  "RANLAB.Rnti",
 +  "RANLAB.UeGeneration",
++  "RANLAB.RlcBearerGeneration",
 +  "RANLAB.DlRlcHolUs",
 +  "RANLAB.DlRlcBufferBytes",
 +  "RANLAB.DlRlcArrivalBytes",
@@ -400,6 +401,7 @@ index 7a96cb1f4a..a05a8f8a3f 100644
 +
 +  "RANLAB.Rnti",
 +  "RANLAB.UeGeneration",
++  "RANLAB.RlcBearerGeneration",
 +  "RANLAB.DlRlcHolUs",
 +  "RANLAB.DlRlcBufferBytes",
 +  "RANLAB.DlRlcArrivalBytes",
@@ -758,6 +760,7 @@ index 9c029d18bd..09a193f4ae 100644
 +RANLAB_MEAS(ranlab_Rnti, rnti, true)
 +RANLAB_MEAS(ranlab_UeGeneration, generation, true)
 +RANLAB_MEAS(ranlab_DlRlcHolUs, rlc.txsdu_wt_us, ue_info.ranlab.rlc_valid && ue_info.ranlab.rlc.txsdu_wt_valid)
++RANLAB_MEAS(ranlab_RlcBearerGeneration, rlc.ranlab_bearer_generation, ue_info.ranlab.rlc_valid)
 +RANLAB_MEAS(ranlab_DlRlcBufferBytes, rlc.txbuf_occ_bytes, ue_info.ranlab.rlc_valid)
 +RANLAB_MEAS(ranlab_DlRlcArrivalBytes, rlc.rxsdu_bytes, ue_info.ranlab.rlc_valid && ue_info.ranlab.rlc.mode == NR_RLC_AM)
 +RANLAB_MEAS(ranlab_DlRlcDeliveredBytes, rlc.txsdu_bytes, ue_info.ranlab.rlc_valid && ue_info.ranlab.rlc.mode == NR_RLC_AM)
@@ -896,6 +899,7 @@ index 9c029d18bd..09a193f4ae 100644
 +  {.key = "RANLAB.Rnti", .value = ranlab_Rnti },
 +  {.key = "RANLAB.UeGeneration", .value = ranlab_UeGeneration },
 +  {.key = "RANLAB.DlRlcHolUs", .value = ranlab_DlRlcHolUs },
++  {.key = "RANLAB.RlcBearerGeneration", .value = ranlab_RlcBearerGeneration },
 +  {.key = "RANLAB.DlRlcBufferBytes", .value = ranlab_DlRlcBufferBytes },
 +  {.key = "RANLAB.DlRlcArrivalBytes", .value = ranlab_DlRlcArrivalBytes },
 +  {.key = "RANLAB.DlRlcDeliveredBytes", .value = ranlab_DlRlcDeliveredBytes },

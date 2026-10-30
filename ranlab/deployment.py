@@ -23,7 +23,8 @@ def e2_patch_fingerprints():
     """Digests of the exact ordered patch inputs used by the E2 build."""
     directory = ROOT / "vendor" / "e2"
     names = {
-        "oai": ("oai-rc-control.patch", "oai-m1-telemetry.patch", "oai-m1-rlc-timing.patch"),
+        "oai": ("oai-rc-control.patch", "oai-m1-telemetry.patch", "oai-m1-rlc-timing.patch",
+                "oai-m1-rlc-lifecycle.patch"),
         "flexric": ("flexric-rc-control.patch", "flexric-ack-outcome.patch",
                     "flexric-neural-control.patch", "flexric-control-only.patch", "flexric-m1-telemetry.patch"),
     }

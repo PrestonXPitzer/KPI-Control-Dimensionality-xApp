@@ -19,6 +19,8 @@ COUNTERS = (
     *(f"dl_rlc_delay_bin_{i:02d}_total" for i in range(12)),
 )
 GAUGES = ("dl_queue_bytes", "ul_bsr_estimate_bytes", "dl_rlc_buffer_bytes")
+RLC_COUNTERS = frozenset(("dl_rlc_arrival_bytes_total", "dl_rlc_delivered_bytes_total",
+                          *(f"dl_rlc_delay_bin_{index:02d}_total" for index in range(12))))
 
 
 class ResearchIntervalTracker:
@@ -40,6 +42,7 @@ class ResearchIntervalTracker:
         rnti, generation = research.get("rnti"), research.get("ue_generation")
         result = {"start_timestamp": None, "end_timestamp": record.get("timestamp"),
                   "duration_s": None, "status": "missing_identity",
+                  "rlc_generation_changed": None,
                   "counter_deltas": {name.removesuffix("_total"): None for name in COUNTERS},
                   "queue_changes_bytes": {name: None for name in GAUGES},
                   "eligible_not_scheduled": {"dl": None, "ul": None},
@@ -68,11 +71,21 @@ class ResearchIntervalTracker:
             return result
         before, previous, start_timestamp = old
         result.update(start_timestamp=start_timestamp, duration_s=(end - before).total_seconds(), status="valid")
+        previous_rlc_generation = previous.get("rlc_bearer_generation")
+        current_rlc_generation = research.get("rlc_bearer_generation")
+        rlc_generation_matches = (type(previous_rlc_generation) is int
+                                  and previous_rlc_generation == current_rlc_generation)
+        if type(previous_rlc_generation) is int and type(current_rlc_generation) is int:
+            result["rlc_generation_changed"] = previous_rlc_generation != current_rlc_generation
         for name in COUNTERS:
+            if name in RLC_COUNTERS and not rlc_generation_matches:
+                continue
             a, b = previous.get(name), research.get(name)
             if type(a) is int and type(b) is int and 0 <= a <= b <= 0xffffffff:
                 result["counter_deltas"][name.removesuffix("_total")] = b - a
         for name in GAUGES:
+            if name == "dl_rlc_buffer_bytes" and not rlc_generation_matches:
+                continue
             a, b = previous.get(name), research.get(name)
             if type(a) is int and type(b) is int and 0 <= a <= 0xffffffff and 0 <= b <= 0xffffffff:
                 result["queue_changes_bytes"][name] = b - a

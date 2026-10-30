@@ -7,7 +7,7 @@ oai_revision="3ee895378d7d0f50120c6912d99ac0338d894161"
 flexric_revision="18c3325091ad6890a706ebb2bba38d3c0fb741e5"
 control_revision="ranlab-rc-mac-neural-v1"
 flexric_image_revision="ranlab-rc-mac-dual-client-v1"
-oai_control_patch_digest="$(cat "$repo_root/vendor/e2/oai-rc-control.patch" "$repo_root/vendor/e2/oai-m1-telemetry.patch" "$repo_root/vendor/e2/oai-m1-rlc-timing.patch" | sha256sum | cut -c1-12)"
+oai_control_patch_digest="$(cat "$repo_root/vendor/e2/oai-rc-control.patch" "$repo_root/vendor/e2/oai-m1-telemetry.patch" "$repo_root/vendor/e2/oai-m1-rlc-timing.patch" "$repo_root/vendor/e2/oai-m1-rlc-lifecycle.patch" | sha256sum | cut -c1-12)"
 flexric_patch_digest="$(cat "$repo_root/vendor/e2/flexric-rc-control.patch" "$repo_root/vendor/e2/flexric-ack-outcome.patch" "$repo_root/vendor/e2/flexric-neural-control.patch" "$repo_root/vendor/e2/flexric-control-only.patch" "$repo_root/vendor/e2/flexric-m1-telemetry.patch" | sha256sum | cut -c1-12)"
 e2ap_version="E2AP_V3"
 kpm_version="KPM_V3_00"
@@ -23,8 +23,9 @@ if [[ "$actual_flexric" != "$flexric_revision" ]]; then
   exit 2
 fi
 git -C "$source_dir/oai" apply "$repo_root/vendor/e2/oai-rc-control.patch"
-git -C "$source_dir/oai" apply "$repo_root/vendor/e2/oai-m1-telemetry.patch"
+git -C "$source_dir/oai" apply --recount "$repo_root/vendor/e2/oai-m1-telemetry.patch"
 git -C "$source_dir/oai" apply "$repo_root/vendor/e2/oai-m1-rlc-timing.patch"
+git -C "$source_dir/oai" apply "$repo_root/vendor/e2/oai-m1-rlc-lifecycle.patch"
 git -C "$source_dir/oai/openair2/E2AP/flexric" apply --recount --exclude=src/ric/iApp/msg_handler_iapp.c \
   "$repo_root/vendor/e2/flexric-rc-control.patch"
 git -C "$source_dir/oai/openair2/E2AP/flexric" apply --unidiff-zero --recount \

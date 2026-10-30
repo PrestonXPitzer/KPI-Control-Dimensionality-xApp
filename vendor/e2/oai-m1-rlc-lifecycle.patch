@@ -1,0 +1,89 @@
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.h
+@@ -7,6 +7,8 @@
+ 
+ #include <stdint.h>
+ #include <stdbool.h>
++
++uint32_t nr_rlc_next_ranlab_bearer_generation(void);
+ 
+ #include "common/utils/time_stat.h"
+ 
+@@ -76,6 +78,7 @@
+   uint64_t rxsdu_bytes;        /* (UPDATED) number of SDUs bytes arrived so far (counter) */
+   uint32_t rxsdu_dd_pkts;      /* number of dropped or discarded SDUs */
+   uint32_t rxsdu_dd_bytes;     /* number of bytes of SDUs dropped or discarded */
++  uint32_t ranlab_bearer_generation; /* Changes on entity creation and RLC reestablishment. */
+ 
+ } nr_rlc_statistics_t;
+ 
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity.c
+@@ -14,6 +14,13 @@
+ 
+ #include "common/utils/time_stat.h"
+ #include "common/utils/assertions.h"
++
++static uint32_t ranlab_next_bearer_generation;
++
++uint32_t nr_rlc_next_ranlab_bearer_generation(void)
++{
++  return __atomic_add_fetch(&ranlab_next_bearer_generation, 1, __ATOMIC_RELAXED);
++}
+ 
+ static void nr_rlc_entity_get_stats(
+     nr_rlc_entity_t *entity,
+@@ -121,6 +128,7 @@
+   ret->common.max_retx_reached_data        = max_retx_reached_data;
+ 
+   ret->common.stats.mode = NR_RLC_AM;
++  ret->common.stats.ranlab_bearer_generation = nr_rlc_next_ranlab_bearer_generation();
+ 
+   ret->common.stats.rxsdu_bytes = 0;  // init default arrivals (SDU) counter
+   ret->common.stats.txsdu_bytes = 0;  // init default transmits (SDU) counter
+@@ -177,6 +185,7 @@
+   ret->common.deliver_sdu_data             = deliver_sdu_data;
+ 
+   ret->common.stats.mode = NR_RLC_UM;
++  ret->common.stats.ranlab_bearer_generation = nr_rlc_next_ranlab_bearer_generation();
+ 
+   /* let's take average over the last 100 milliseconds
+    * initial_size of 1024 is arbitrary
+@@ -216,6 +225,7 @@
+   ret->common.deliver_sdu_data             = deliver_sdu_data;
+ 
+   ret->common.stats.mode = NR_RLC_TM;
++  ret->common.stats.ranlab_bearer_generation = nr_rlc_next_ranlab_bearer_generation();
+ 
+   /* let's take average over the last 100 milliseconds
+    * initial_size of 1024 is arbitrary
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_am.c
+@@ -2092,6 +2092,7 @@
+ {
+   nr_rlc_entity_am_t *entity = (nr_rlc_entity_am_t *)_entity;
+   clear_entity(entity);
++  entity->common.stats.ranlab_bearer_generation = nr_rlc_next_ranlab_bearer_generation();
+ }
+ 
+ void nr_rlc_entity_am_delete(nr_rlc_entity_t *_entity)
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_um.c
+@@ -744,6 +744,7 @@
+ {
+   nr_rlc_entity_um_t *entity = (nr_rlc_entity_um_t *)_entity;
+   clear_entity(entity);
++  entity->common.stats.ranlab_bearer_generation = nr_rlc_next_ranlab_bearer_generation();
+ }
+ 
+ void nr_rlc_entity_um_delete(nr_rlc_entity_t *_entity)
+--- a/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
++++ b/openair2/LAYER2/nr_rlc/nr_rlc_entity_tm.c
+@@ -194,6 +194,7 @@
+ {
+   nr_rlc_entity_tm_t *entity = (nr_rlc_entity_tm_t *)_entity;
+   clear_entity(entity);
++  entity->common.stats.ranlab_bearer_generation = nr_rlc_next_ranlab_bearer_generation();
+ }
+ 
+ void nr_rlc_entity_tm_delete(nr_rlc_entity_t *_entity)

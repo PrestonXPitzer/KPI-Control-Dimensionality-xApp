@@ -6,7 +6,9 @@ from ranlab.research_intervals import ResearchIntervalTracker
 def record(second, *, ue=1, generation=1, rnti=100, **values):
     return {"timestamp": f"2026-10-29T12:00:{second:02d}+00:00",
             "e2": {"ran_ue_id": ue, "timestamp_observed": True,
-                   "research": {"rnti": rnti, "ue_generation": generation, **values}}}
+                   "research": {"rnti": rnti, "ue_generation": generation,
+                                "rlc_bearer_generation": values.pop("rlc_bearer_generation", 1),
+                                **values}}}
 
 
 class ResearchIntervalTests(unittest.TestCase):
@@ -31,6 +33,26 @@ class ResearchIntervalTests(unittest.TestCase):
         self.assertIsNone(tracker.add(record(4))["counter_deltas"]["dl_new_prbs"])
         self.assertIsNone(tracker.add(record(5, dl_new_prbs_total=8))["counter_deltas"]["dl_new_prbs"])
         self.assertEqual(tracker.add(record(6, generation=2))["status"], "baseline")
+
+    def test_rlc_bearer_generation_change_invalidates_only_rlc_deltas(self):
+        tracker = ResearchIntervalTracker()
+        tracker.add(record(1, dl_new_prbs_total=100, dl_rlc_arrival_bytes_total=1000,
+                           dl_rlc_delay_bin_00_total=10, dl_rlc_buffer_bytes=500))
+        changed = tracker.add(record(2, dl_new_prbs_total=110, dl_rlc_arrival_bytes_total=3,
+                                     dl_rlc_delay_bin_00_total=1, dl_rlc_buffer_bytes=20,
+                                     rlc_bearer_generation=2))
+        self.assertEqual(changed["status"], "valid")
+        self.assertTrue(changed["rlc_generation_changed"])
+        self.assertEqual(changed["counter_deltas"]["dl_new_prbs"], 10)
+        self.assertIsNone(changed["counter_deltas"]["dl_rlc_arrival_bytes"])
+        self.assertIsNone(changed["counter_deltas"]["dl_rlc_delay_bin_00"])
+        self.assertIsNone(changed["queue_changes_bytes"]["dl_rlc_buffer_bytes"])
+        stable = tracker.add(record(3, dl_new_prbs_total=120, dl_rlc_arrival_bytes_total=8,
+                                    dl_rlc_delay_bin_00_total=4, dl_rlc_buffer_bytes=27,
+                                    rlc_bearer_generation=2))
+        self.assertFalse(stable["rlc_generation_changed"])
+        self.assertEqual(stable["counter_deltas"]["dl_rlc_arrival_bytes"], 5)
+        self.assertEqual(stable["queue_changes_bytes"]["dl_rlc_buffer_bytes"], 7)
 
     def test_unobserved_timestamps_and_missing_identity_do_not_advance(self):
         tracker = ResearchIntervalTracker()

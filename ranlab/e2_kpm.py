@@ -17,6 +17,7 @@ RESEARCH_MEASUREMENTS = {
     "RANLAB.UlOpportunities": "ul_opportunities_total",
     "RANLAB.UlEligible": "ul_eligible_total",
     "RANLAB.DlRlcHolUs": "dl_rlc_hol_us",
+    "RANLAB.RlcBearerGeneration": "rlc_bearer_generation",
     "RANLAB.DlRlcBufferBytes": "dl_rlc_buffer_bytes",
     "RANLAB.DlRlcArrivalBytes": "dl_rlc_arrival_bytes_total",
     "RANLAB.DlRlcDeliveredBytes": "dl_rlc_delivered_bytes_total",
