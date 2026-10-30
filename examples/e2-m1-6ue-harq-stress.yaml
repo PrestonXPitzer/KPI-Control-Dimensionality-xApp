@@ -1,0 +1,47 @@
+# Post-attach bidirectional traffic with a bounded AWGN impairment intended to
+# exercise intermediate HARQ failures and terminal outcomes. The configured
+# RFsim SNR is not a measured SINR; run the gated checker to confirm that a
+# terminal discard actually occurred.
+e2:
+  enabled: true
+
+link_adaptation:
+  dl_mcs_min: 0
+  dl_mcs_max: 16
+  ul_mcs_min: 0
+  ul_mcs_max: 16
+
+harq:
+  dl_max_rounds: 2
+  ul_max_rounds: 2
+
+channel:
+  model: awgn
+  snr_db: 64
+  noise_power_db: -100
+  path_loss_db: 20
+  seed: 1001
+  controller: rfsim_telnet
+  profile:
+    - phase: dl_measurement
+      at_seconds: 4
+      snr_db: -50
+    - phase: ul_measurement
+      at_seconds: 4
+      snr_db: -50
+
+scenario:
+  ue_count: 6
+  sequential_attach: true
+
+traffic:
+  dl:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  ul:
+    enabled: true
+    offered_rate_mbps: 2
+    packet_size_bytes: 512
+  warmup_seconds: 5
+  measurement_seconds: 30

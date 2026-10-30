@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 
 
-def check(directory, expected_ues, require_ul=False):
+def check(directory, expected_ues, require_ul=False, require_final_failure=False):
     directory = Path(directory)
     result = json.loads((directory / "result.json").read_text())
     records = [json.loads(line) for line in (directory / "ue-kpis.jsonl").read_text().splitlines() if line]
@@ -70,6 +70,10 @@ def check(directory, expected_ues, require_ul=False):
                                   "dl_mcs_bins_match_grants": dl_mcs_match,
                                   "ul_mcs_bins_match_grants": ul_mcs_match,
                                   "dl_rlc_delay_histogram_count": delay_histogram_count}
+        details[str(identity)]["dl_final_failures"] = sum(
+            delta.get("dl_final_failure") or 0 for delta in valid_intervals)
+        details[str(identity)]["ul_final_failures"] = sum(
+            delta.get("ul_final_failure") or 0 for delta in valid_intervals)
         if require_ul:
             ul_grants = sum((delta.get(f"ul_round_{index}") or 0)
                             for delta in valid_intervals for index in range(4))
@@ -99,10 +103,15 @@ def check(directory, expected_ues, require_ul=False):
                      and type(item.get("ul_receiver_bytes")) is int
                      and item["ul_receiver_bytes"] > 0]
         checks["ues_with_bsr_grants_crc_and_ul_traffic"] = len(ul_active) >= expected_ues
+    if require_final_failure:
+        checks["terminal_harq_failure_observed"] = any(
+            item["dl_final_failures"] + item["ul_final_failures"] > 0
+            for item in details.values())
     return {"status": "passed" if all(checks.values()) else "failed", "checks": checks,
             "ue_contexts": details,
             "scope": "Limited captured-telemetry smoke check; not complete M1 validation.",
-            "ul_required": require_ul}
+            "ul_required": require_ul,
+            "final_failure_required": require_final_failure}
 
 
 def main():
@@ -111,10 +120,13 @@ def main():
     parser.add_argument("--expected-ues", type=int, default=6)
     parser.add_argument("--require-ul", action="store_true",
                         help="require per-UE BSR, UL grant/CRC, and receiver-traffic evidence")
+    parser.add_argument("--require-final-failure", action="store_true",
+                        help="require at least one terminal DL or UL HARQ discard")
     args = parser.parse_args()
     if args.expected_ues < 1:
         parser.error("--expected-ues must be positive")
-    report = check(args.trial_directory, args.expected_ues, require_ul=args.require_ul)
+    report = check(args.trial_directory, args.expected_ues, require_ul=args.require_ul,
+                   require_final_failure=args.require_final_failure)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "passed" else 1
 

@@ -51,6 +51,11 @@
   `examples/e2-m1-6ue-bidirectional.yaml`; run the same telemetry checker with
   `--require-ul` to require per-UE BSR age/value, UL grant and CRC counters,
   and positive receiver bytes. This profile has not yet been run.
+- `examples/e2-m1-6ue-harq-stress.yaml` adds a post-attach impairment profile
+  and two-attempt HARQ limit. It is intended to exercise terminal outcomes;
+  use `--require-ul --require-final-failure` and treat a failed gate as no
+  terminal-failure evidence. The configured RFsim SNR remains distinct from
+  measured SINR. This profile also has not yet been run.
 
 ## Six-UE heterogeneous DL smoke, 2026-10-29
 
