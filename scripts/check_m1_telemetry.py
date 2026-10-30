@@ -10,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 
 
-def check(directory, expected_ues):
+def check(directory, expected_ues, require_ul=False):
     directory = Path(directory)
     result = json.loads((directory / "result.json").read_text())
     records = [json.loads(line) for line in (directory / "ue-kpis.jsonl").read_text().splitlines() if line]
@@ -30,6 +30,7 @@ def check(directory, expected_ues):
     checks = {"trial_succeeded": result.get("status") == "passed",
               "distinct_ue_contexts": len(by_identity) >= expected_ues,
               "simultaneous_ues": any(len(ues) >= expected_ues for ues in by_report.values())}
+    traffic = result.get("traffic", {})
     details = {}
     all_mcs_match_grants = True
     all_delay_histograms_observed = True
@@ -69,6 +70,22 @@ def check(directory, expected_ues):
                                   "dl_mcs_bins_match_grants": dl_mcs_match,
                                   "ul_mcs_bins_match_grants": ul_mcs_match,
                                   "dl_rlc_delay_histogram_count": delay_histogram_count}
+        if require_ul:
+            ul_grants = sum((delta.get(f"ul_round_{index}") or 0)
+                            for delta in valid_intervals for index in range(4))
+            valid_bsr = [sample for sample in snapshots
+                         if type(sample.get("ul_bsr_estimate_bytes")) is int
+                         and type(sample.get("ul_bsr_age_ms")) is int]
+            ul_crc_events = sum(
+                (delta.get("ul_crc_pass") or 0) + (delta.get("ul_crc_fail") or 0)
+                for delta in valid_intervals)
+            flow = traffic.get(f"ue{identity[0]}_ul_measurement", {})
+            details[str(identity)].update({
+                "valid_bsr_samples": len(valid_bsr),
+                "ul_grants": ul_grants,
+                "ul_crc_events": ul_crc_events,
+                "ul_receiver_bytes": flow.get("receiver_bytes"),
+            })
     active = [item for item in details.values() if item["samples"] >= 2 and
               item["valid_queue_samples"] >= 2 and item["dl_new_grants"] > 0 and item["mcs_samples"] > 0]
     checks["ues_with_queue_and_actual_grants"] = len(active) >= expected_ues
@@ -76,19 +93,28 @@ def check(directory, expected_ues):
     checks["mcs_histograms_match_grants"] = len(by_identity) >= expected_ues and all_mcs_match_grants
     checks["dl_rlc_delay_histograms_observed"] = (len(by_identity) >= expected_ues and
                                                    all_delay_histograms_observed)
+    if require_ul:
+        ul_active = [item for item in details.values() if item.get("valid_bsr_samples", 0) > 0
+                     and item.get("ul_grants", 0) > 0 and item.get("ul_crc_events", 0) > 0
+                     and type(item.get("ul_receiver_bytes")) is int
+                     and item["ul_receiver_bytes"] > 0]
+        checks["ues_with_bsr_grants_crc_and_ul_traffic"] = len(ul_active) >= expected_ues
     return {"status": "passed" if all(checks.values()) else "failed", "checks": checks,
             "ue_contexts": details,
-            "scope": "Limited captured-telemetry smoke check; not complete M1 validation."}
+            "scope": "Limited captured-telemetry smoke check; not complete M1 validation.",
+            "ul_required": require_ul}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trial_directory")
     parser.add_argument("--expected-ues", type=int, default=6)
+    parser.add_argument("--require-ul", action="store_true",
+                        help="require per-UE BSR, UL grant/CRC, and receiver-traffic evidence")
     args = parser.parse_args()
     if args.expected_ues < 1:
         parser.error("--expected-ues must be positive")
-    report = check(args.trial_directory, args.expected_ues)
+    report = check(args.trial_directory, args.expected_ues, require_ul=args.require_ul)
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "passed" else 1
 

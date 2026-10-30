@@ -331,6 +331,7 @@ The build also includes experimental private `RANLAB.*` KPM snapshots for schedu
 The runner checks image labels against the current ordered OAI and FlexRIC patch digests before starting an E2 trial. Rebuild both images after changing any tracked E2 patch.
 
 For a six-UE heterogeneous-DL telemetry smoke, run `python3 -m ranlab run --config examples/e2-m1-6ue-traffic.yaml`, then run `python3 scripts/check_m1_telemetry.py <trial-artifact-directory>`. The check covers recorded queues and grants, verifies that MCS-bin totals match grant counts, and requires delay-histogram observations for each UE. It is not a complete M1 validation.
+For UL BSR and CRC evidence under simultaneous traffic, use `examples/e2-m1-6ue-bidirectional.yaml` and pass `--require-ul` to the checker. That gate requires per-UE BSR samples, UL grants and CRC outcomes, plus positive UL receiver bytes.
 Run `python3 -m ranlab.m1_validation <trial-artifact-directory>` to compare per-UE E2 RLC arrival counters against the corresponding traffic captures using each UE's logged RNTI.
 The scenario enables `scenario.sequential_attach`, which waits for each UE's registration and data-path ping before starting the next UE. The default remains parallel attachment.
 

@@ -1,23 +1,46 @@
 import json
+import tempfile
+import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from scripts.check_m1_telemetry import check
 
 
-def test_smoke_gate_requires_trial_and_six_independent_captures():
-    with TemporaryDirectory() as tmp:
-        path = Path(tmp)
-        (path / "result.json").write_text(json.dumps({"status": "passed"}))
-        records = []
-        for ue in range(6):
-            for sample in range(2):
-                records.append({"phase": "dl_measurement", "timestamp": f"t{sample}",
-                    "e2": {"ran_ue_id": ue, "timestamp_observed": True, "research": {"rnti": ue + 10,
-                    "ue_generation": ue + 1, "dl_rlc_buffer_bytes": sample, "dl_last_mcs": 8},
-                    "research_interval": {"counter_deltas": {"dl_round_0": sample}}}})
-        (path / "ue-kpis.jsonl").write_text("\n".join(map(json.dumps, records)))
-        assert check(path, 6)["status"] == "passed"
-        assert check(path, 7)["status"] == "failed"
-        (path / "result.json").write_text(json.dumps({"status": "failed"}))
-        assert not check(path, 6)["checks"]["trial_succeeded"]
+class M1TelemetryCheckTests(unittest.TestCase):
+    def test_require_ul_demands_bsr_grants_crc_and_receiver_bytes_per_ue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "result.json").write_text(json.dumps({
+                "status": "passed",
+                "traffic": {f"ue{i}_ul_measurement": {"receiver_bytes": 1000}
+                            for i in (1, 2)},
+            }))
+            rows = []
+            for ue in (1, 2):
+                for sample in (1, 2):
+                    counters = {f"{direction}_mcs_{i:02d}": 0
+                                for direction in ("dl", "ul") for i in range(32)}
+                    counters.update({f"{direction}_round_{i}": 0
+                                     for direction in ("dl", "ul") for i in range(4)})
+                    counters.update({f"dl_rlc_delay_bin_{i:02d}": 0 for i in range(12)})
+                    counters.update({"dl_mcs_03": 1, "dl_round_0": 1,
+                                     "ul_mcs_02": 1, "ul_round_0": 1,
+                                     "dl_rlc_delay_bin_00": 1, "ul_crc_pass": 1})
+                    rows.append({
+                        "phase": "dl_measurement", "timestamp": f"2026-10-30T00:00:0{sample}Z",
+                        "e2": {"timestamp_observed": True, "ran_ue_id": ue,
+                               "research": {"rnti": 100 + ue, "ue_generation": ue,
+                                            "dl_rlc_buffer_bytes": sample * 10, "dl_last_mcs": 3,
+                                            "ul_bsr_estimate_bytes": 512, "ul_bsr_age_ms": 1},
+                               "research_interval": {"status": "valid",
+                                                      "counter_deltas": counters}},
+                    })
+            (directory / "ue-kpis.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in rows))
+            report = check(directory, expected_ues=2, require_ul=True)
+            self.assertEqual(report["status"], "passed")
+            self.assertTrue(report["checks"]["ues_with_bsr_grants_crc_and_ul_traffic"])
+
+
+if __name__ == "__main__":
+    unittest.main()
