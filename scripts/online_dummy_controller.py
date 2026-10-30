@@ -1,45 +1,63 @@
 #!/usr/bin/env python3
-"""Exercise the Python-to-xApp transport using a fixed scripted action.
+"""Example external policy that exercises RanEnvironment against a live bridge."""
+from __future__ import annotations
 
-This is transport validation only: it contains no model, learning rule, or
-research reward. It requires a compatible bridge as described in
-docs/online_rl/bridge-protocol.md.
-"""
 import argparse
 import json
 from pathlib import Path
-import time
+import sys
 
-from ranlab import RanEnvironment
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from ranlab.environment import EnvironmentError, RanEnvironment
+from ranlab.online_log import OnlineLog
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", default="docs/online_rl/online-controller.yaml")
-    parser.add_argument("--steps", type=int, default=5)
-    parser.add_argument("--duration-ms", type=int, default=500)
-    parser.add_argument("--output", default="artifacts/online-dummy-controller.jsonl")
-    args = parser.parse_args()
-    if args.steps < 1:
-        parser.error("--steps must be positive")
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    action = {"dl_max_mcs": 14, "ul_max_mcs": 14,
+def scripted_action(capabilities: dict, step_index: int) -> dict:
+    """Alternate two bounded cell-wide snapshots without fitting a policy."""
+    actions = capabilities.get("actions", {})
+    values = {"dl_max_mcs": (20, 4)[step_index % 2], "ul_max_mcs": 20,
               "dl_harq_round_max": 3, "ul_harq_round_max": 3,
               "min_grant_prb": 5}
-    with RanEnvironment.from_config(args.config) as env, output.open("w") as stream:
+    for name, value in values.items():
+        descriptor = actions.get(name)
+        if (not isinstance(descriptor, dict) or descriptor.get("supported") is not True or
+                descriptor.get("scope") != "cell" or descriptor.get("dynamic") is not True):
+            raise EnvironmentError(f"example needs dynamic cell capability for {name}")
+        if not descriptor.get("min", value) <= value <= descriptor.get("max", value):
+            raise EnvironmentError(f"scripted value for {name} is outside advertised bounds")
+    return values
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", required=True, help="YAML containing ranlab.bridge host/port settings")
+    parser.add_argument("--steps", type=int, default=4)
+    parser.add_argument("--duration-ms", type=int, default=500)
+    parser.add_argument("--output", type=Path, default=Path("online-dummy-log"))
+    args = parser.parse_args()
+    if args.steps < 0 or args.duration_ms < 1:
+        parser.error("--steps must be non-negative and --duration-ms positive")
+
+    args.output.mkdir(parents=True, exist_ok=True)
+    with RanEnvironment.from_config(args.config) as env, OnlineLog(args.output) as log:
         capabilities = env.capabilities()
-        observation, reset_info = env.reset(seed=42)
-        stream.write(json.dumps({"type": "reset", "observation": observation,
-                                 "info": reset_info, "capabilities": capabilities}) + "\n")
+        observation, reset_info = env.reset()
+        log.record_observation(observation)
+        print(json.dumps({"event": "reset", "observation": observation,
+                          "info": reset_info}, separators=(",", ":")), flush=True)
         for index in range(args.steps):
+            action = scripted_action(capabilities, index)
             observation, info = env.step(action, duration_ms=args.duration_ms)
-            stream.write(json.dumps({"type": "step", "index": index,
-                                     "observation": observation, "info": info}) + "\n")
-            stream.flush()
-            time.sleep(0.01)
-    print(json.dumps({"status": "complete", "steps": args.steps, "output": str(output)}))
+            log.record_action(info, episode_id=observation["episode_id"],
+                              trial_id=observation["trial_id"])
+            log.record_observation(observation)
+            print(json.dumps({"event": "step", "index": index, "observation": observation,
+                              "info": info}, separators=(",", ":")), flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
