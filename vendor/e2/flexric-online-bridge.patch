@@ -1,6 +1,6 @@
 --- a/examples/xApp/c/monitor/xapp_kpm_moni.c
 +++ b/examples/xApp/c/monitor/xapp_kpm_moni.c
-@@ -25,6 +25,8 @@
+@@ -25,7 +25,9 @@
  #include <netdb.h>
  #include <errno.h>
  #include <math.h>
@@ -8,9 +8,10 @@
 +static void ranlab_neural_control(kpm_ind_msg_format_3_t const *, uint64_t, uint64_t);
 +static bool ranlab_bridge_mode(void);
 +static bool ranlab_enqueue_neural(const kpm_ind_msg_format_3_t *, uint64_t);
+ 
  static
  uint64_t const period_ms = 1000;
-@@ -272,7 +274,8 @@
+@@ -272,8 +274,9 @@
      }
      counter++;
    }
@@ -20,14 +21,16 @@
 +    ranlab_enqueue_neural(&ind->msg.frm_3, hdr_frm_1->collectStartTime);
 +  }
  }
+ 
  static
-@@ -762,8 +765,59 @@
+@@ -762,9 +765,60 @@
   * only sends complete per-UE Format-3 indications to the sidecar. */
  static e2_node_connected_xapp_t *ranlab_neural_node;
  static pthread_mutex_t ranlab_neural_mutex = PTHREAD_MUTEX_INITIALIZER;
 +static pthread_cond_t ranlab_neural_ready = PTHREAD_COND_INITIALIZER;
  static uint64_t ranlab_neural_last_eval_us;
  static unsigned ranlab_neural_epoch;
+ 
 +/* Bounded queue of deep-copied KPM snapshots. Network I/O and RC controls run
 + * on this worker, never on the E2 indication callback. A full queue drops the
 + * newest report rather than allowing unbounded telemetry backlog. */
@@ -96,9 +99,10 @@
          double value = r->value == INTEGER_MEAS_VALUE ? (double)r->int_val : r->real_val;
          if (!strcmp(name, "DRB.UEThpDl")) { out->dl = value / 1000.0; out->has_dl = true; }
          else if (!strcmp(name, "DRB.UEThpUl")) { out->ul = value / 1000.0; out->has_ul = true; }
-@@ -862,6 +922,108 @@
+@@ -862,7 +922,109 @@
    return ok;
  }
+ 
 -static void ranlab_neural_control(kpm_ind_msg_format_3_t const *msg, uint64_t collected_us)
 +static bool ranlab_bridge_mode(void)
 +{
@@ -290,7 +294,7 @@
      pthread_mutex_unlock(&ranlab_neural_mutex);
      return;
    }
-@@ -974,17 +1158,24 @@
+@@ -974,18 +1158,25 @@
    if (!readback || effective[5] != 0 || effective[0] != values[0] || effective[1] != values[1] ||
        effective[2] != values[2] || effective[3] != values[3] || effective[4] != values[4]) {
      printf("RANLAB_NEURAL_ERROR request_id=%s reason=rc_readback_mismatch\n", request_id);
@@ -318,6 +322,7 @@
 +  ranlab_bridge_action_result(request_id, "applied", values, true, true);
    pthread_mutex_unlock(&ranlab_neural_mutex);
  }
+ 
 @@ -1006,6 +1197,13 @@
    if (getenv("RANLAB_NEURAL_HOST") != NULL) {
      if (nodes.len != 1) { fprintf(stderr, "RANLAB_NEURAL_ERROR expected_one_e2_node\n"); exit(EXIT_FAILURE); }
