@@ -179,14 +179,25 @@ TDD changes require `radio.experimental: true`. Numerology or bandwidth changes 
 
 ## Python and KPI data
 
-### External online controller API (bridge work in progress)
+### External online controller API (M3 bridge)
 
 `RanEnvironment` is the Python-facing synchronous client for the versioned
-JSON-lines xApp bridge contract. The client validates atomic cell-wide actions
-and observation identity/sequence metadata; it does not connect directly to
-the gNB scheduler. The current FlexRIC image is still schedule-driven and does
-not yet implement the bridge server, so this example becomes live only after
-that C-side integration is built and deployed:
+JSON-lines xApp bridge. The FlexRIC xApp forwards KPM reports and submits
+cell-wide actions through E2SM-RC; it does not connect directly to the gNB
+scheduler. The KPM callback enqueues bounded deep copies, while a worker handles
+Python IPC and E2 control. Build the updated FlexRIC image with
+`scripts/build-flexric-chunk-image.sh`, then run the six-UE trial and controller
+in separate terminals:
+
+```bash
+python3 -m ranlab run --config examples/e2-bridge-6ue.yaml
+python3 scripts/online_dummy_controller.py --config docs/online_rl/online-controller.yaml --steps 5
+```
+
+The external client attaches to a trial already started by the runner. Its
+first `reset()` waits for a KPM report newer than the reset request. Another
+reset on that listener fails clearly and requires stopping and starting a new
+trial; the bridge does not reset OAI/RF state or apply the requested seed.
 
 ```python
 from ranlab import RanEnvironment
@@ -205,12 +216,16 @@ with exact values is distinct from slot-level proof of use; current scheduler
 instrumentation does not return frame/slot IDs. See
 [bridge protocol](docs/online_rl/bridge-protocol.md) and the
 [capability matrix](docs/online_rl/capability-matrix.md) before interpreting
-this as a live integration.
+this as slot-level synchronization. A live six-UE run completed five external
+actions with exact E2 readback and post-action observation windows; see the
+[M3 validation record](docs/online_rl/m3-validation.md). Reset still attaches
+to a runner-started trial and cannot restart it or apply the seed. The bridge
+currently forwards goodput, PRB percentage, mean RLC delay, active UE count,
+and configured channel values; private M1 telemetry and selected MCS are not
+yet included in its live observation payload.
 
-The fixed-action transport smoke client is `scripts/online_dummy_controller.py`.
-It records reset/step data but intentionally includes no neural policy or
-reward. It will report a connection error until the matching xApp bridge is
-available.
+The fixed-action client `scripts/online_dummy_controller.py` records
+reset/step data without introducing a neural policy or reward.
 
 ```python
 import json
@@ -324,7 +339,7 @@ python3 -m ranlab run --config examples/e2-6ue-kpm.yaml
 
 The profile adds FlexRIC services to the rendered Compose deployment and configures the gNB's E2 agent. The monitor subscribes to every KPM report style advertised by the OAI node at the pinned 1-second interval. The example also runs two ordered, acknowledged E2SM-RC action epochs while bidirectional DL/UL traffic remains active. The five independent controls are DL/UL MCS caps, DL/UL HARQ retransmission limits, and shared minimum PRB grant. Configure additional epochs under `e2.control.schedule`; every epoch must supply the complete five-value snapshot. `e2.control.settle_seconds` and `measurement_seconds` set the excluded settle and measured windows.
 
-The MAC action is a private Ranlab E2SM-RC Style 2 extension (style 2, action 65000; parameter IDs 65001–65005), not a standardized OAI control. The build script applies the tracked patches in `vendor/e2/` to the pinned OAI and FlexRIC commits and labels both images with the extension revision. Actions are only accepted when runtime discovery confirms the advertised action and all five parameter IDs. The gNB applies a complete snapshot at a scheduler boundary and returns effective values, status, and application time; the xApp fails visibly on a missing acknowledgement or mismatched readback. **M2 cell-wide control is live-validated** with a binding DL MCS cap and a subsequent selected-MCS check for all six UEs. Reproduce it with `python3 -m ranlab run --config examples/e2-m2-6ue-control.yaml`, then `python3 scripts/check_m2_live_control.py <trial-artifact-directory>`. Full results are in the [M2 validation record](docs/online_rl/m2-validation.md). The xApp still consumes a preloaded schedule; the external Python request bridge and per-UE controls are not implemented. E2 mode remains incompatible with the legacy `online_controller`.
+The MAC action is a private Ranlab E2SM-RC Style 2 extension (style 2, action 65000; parameter IDs 65001–65005), not a standardized OAI control. The build script applies the tracked patches in `vendor/e2/` to the pinned OAI and FlexRIC commits and labels both images with the extension revision. Actions are only accepted when runtime discovery confirms the advertised action and all five parameter IDs. The gNB applies a complete snapshot at a scheduler boundary and returns effective values, status, and application time; the xApp fails visibly on a missing acknowledgement or mismatched readback. **M2 cell-wide control is live-validated** with a binding DL MCS cap and a subsequent selected-MCS check for all six UEs. Reproduce it with `python3 -m ranlab run --config examples/e2-m2-6ue-control.yaml`, then `python3 scripts/check_m2_live_control.py <trial-artifact-directory>`. Full results are in the [M2 validation record](docs/online_rl/m2-validation.md). The external Python bridge uses the same E2 path and remains cell-wide. E2 mode remains incompatible with the legacy `online_controller`.
 
 The build also includes experimental private `RANLAB.*` KPM snapshots for scheduler-visible queues and cumulative scheduler counters. **M1 telemetry is validated** for six simultaneous UEs under controlled traffic. The requirement-level audit checks buffer, scheduler, HARQ, resource, delay-histogram, and per-UE evidence against a live capture. Run `python3 scripts/audit_m1_telemetry.py <trial-artifact-directory>` to repeat it. Evidence, counter totals, and measurement limits are recorded in the [M1 validation record](docs/online_rl/m1-validation.md); field semantics are in the [schema dictionary](docs/online_rl/schema-v2.md).
 
@@ -342,11 +357,11 @@ The implementation adapts the [OAI RFsimulator deployment](https://github.com/OP
 
 ## Online RL interface status
 
-The current E2 integration is a scheduled experiment interface: the xApp reads action snapshots before a run, applies them over E2SM-RC, and records the scheduler outcome. A Python `reset()/observe()/step()` client exists and is tested against a mock, but the matching live xApp bridge and per-UE control are not implemented. The old `online_controller` uses a local gNB telnet path and is not an E2 bridge. See [the architecture inventory](docs/online_rl/architecture.md) and [capability matrix](docs/online_rl/capability-matrix.md) for verified telemetry, action scope, timing limits, and the remaining implementation work.
+The E2 integration includes scheduled trials and a live external Python request bridge for cell-wide controls. The bridge explicitly rejects an in-session reset because the runner owns trial lifecycle. Per-UE actions and ten-UE live bridge operation remain unavailable. The old `online_controller` uses a local gNB telnet path and is not an E2 bridge. See [the architecture inventory](docs/online_rl/architecture.md) and [capability matrix](docs/online_rl/capability-matrix.md) for evidence and remaining work.
 
-Once a live bridge is running, `python3 scripts/online_dummy_controller.py --config docs/online_rl/online-controller.yaml` provides a fixed scripted external policy and writes the received observations and action receipts through the bounded online logger. The script deliberately checks bridge-advertised capabilities before submitting actions; it is not yet an end-to-end runnable example because the live listener is still an M3 implementation gap.
+`python3 scripts/online_dummy_controller.py --config docs/online_rl/online-controller.yaml` provides a fixed scripted external policy and writes observations and action receipts through the bounded online logger. The script checks bridge-advertised capabilities before submitting actions.
 
-Six-UE contention and heterogeneous offered-rate trials, a changing channel-profile trial, and config-verified artifact replay have now passed live runs. Their traffic, KPM, telemetry-audit, and replay-provenance evidence is in the [M4 validation record](docs/online_rl/m4-validation.md). The changing-channel and heterogeneous-rate cases were validated as separate trial profiles. This does not demonstrate the live Python environment API.
+Six-UE contention and heterogeneous offered-rate trials, a changing channel-profile trial, and config-verified artifact replay have passed live runs. Their traffic, KPM, telemetry-audit, and replay-provenance evidence is in the [M4 validation record](docs/online_rl/m4-validation.md). The changing-channel and heterogeneous-rate cases were validated as separate trial profiles. The separate M3 live Python API evidence is in [m3-validation.md](docs/online_rl/m3-validation.md).
 
 For deterministic masked feature vectors from existing schema-v2 records, use `ranlab.ObservationFlattener` across a stream (call `reset()` between episodes) or `ranlab.flatten_observation()` for a single snapshot. Missing and padded fields have value `0.0` only with a false validity mask; the mask must be applied by consumers. This utility is an observation adapter, not a live simulation client.
 

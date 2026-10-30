@@ -1,9 +1,9 @@
 """Python client API for a long-running Ranlab xApp bridge.
 
-The client deliberately speaks to the xApp bridge, never to OAI scheduler
-internals.  A bridge must implement ``docs/online_rl/bridge-protocol.md``;
-the currently built FlexRIC monitor is schedule-driven and does not yet expose
-that server, so this API fails clearly when no compatible bridge is available.
+The client speaks to the FlexRIC xApp bridge, never to OAI scheduler
+internals. The bridge contract is documented in
+``docs/online_rl/bridge-protocol.md``. Reset attaches to a runner-started
+trial; the runner remains responsible for stopping and starting simulations.
 """
 from __future__ import annotations
 
@@ -137,7 +137,7 @@ class RanEnvironment:
         return caps
 
     def reset(self, seed=None):
-        """Request a clean bridge-managed episode; no partial reset is assumed."""
+        """Attach to a new runner-started episode; this does not reset OAI/RF state."""
         if seed is not None and (type(seed) is not int or seed < 0):
             raise ValueError("seed must be a non-negative integer or None")
         response = self._rpc({"type": "reset", "seed": seed})

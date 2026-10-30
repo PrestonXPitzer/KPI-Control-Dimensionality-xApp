@@ -26,7 +26,8 @@ def e2_patch_fingerprints():
         "oai": ("oai-rc-control.patch", "oai-m1-telemetry.patch", "oai-m1-rlc-timing.patch",
                 "oai-m1-rlc-lifecycle.patch"),
         "flexric": ("flexric-rc-control.patch", "flexric-ack-outcome.patch",
-                    "flexric-neural-control.patch", "flexric-control-only.patch", "flexric-m1-telemetry.patch"),
+                    "flexric-neural-control.patch", "flexric-control-only.patch",
+                    "flexric-m1-telemetry.patch", "flexric-online-bridge.patch"),
     }
     return {kind: hashlib.sha256(b"".join((directory / name).read_bytes() for name in files)).hexdigest()[:12]
             for kind, files in names.items()}
@@ -87,6 +88,9 @@ def image_lock():
 def render(config, directory):
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
+    control_mode = config["e2"]["control"]["mode"]
+    neural_mode = control_mode == "neural"
+    bridge_mode = control_mode == "bridge"
     profile = load_profile(config)
     gnb = yaml.safe_load((VENDOR / "gnb.yaml").read_text())
     ue = yaml.safe_load((VENDOR / "ue.yaml").read_text())
@@ -218,11 +222,20 @@ def render(config, directory):
                                  "RANLAB_CHANNEL_SNR_DB": str(channel["snr_db"] if channel["snr_db"] is not None else 0),
                                  "RANLAB_CHANNEL_NOISE_DB": str(channel["noise_power_db"] if channel["noise_power_db"] is not None else 0),
                                  "RANLAB_CHANNEL_PATH_LOSS_DB": str(channel["path_loss_db"])}
-                                if config["e2"]["control"]["mode"] == "neural" else {})},
+                                if neural_mode else {}),
+                             **({"RANLAB_NEURAL_HOST": "neural-sidecar",
+                                 "RANLAB_NEURAL_PORT": str(config["e2"]["control"]["bridge"]["port"]),
+                                 "RANLAB_NEURAL_INTERVAL": str(max(1, config["e2"]["control"]["bridge"]["report_period_ms"] // 1000)),
+                                 "RANLAB_NEURAL_UE_COUNT": str(ue_count),
+                                 "RANLAB_BRIDGE_MODE": "1",
+                                 "RANLAB_CHANNEL_SNR_DB": str(channel["snr_db"] if channel["snr_db"] is not None else 0),
+                                 "RANLAB_CHANNEL_NOISE_DB": str(channel["noise_power_db"] if channel["noise_power_db"] is not None else 0),
+                                 "RANLAB_CHANNEL_PATH_LOSS_DB": str(channel["path_loss_db"])}
+                                if bridge_mode else {})},
             "depends_on": {"near-rt-ric": {"condition": "service_healthy"},
                            "oai-gnb": {"condition": "service_started"},
                            **({"neural-sidecar": {"condition": "service_healthy"}}
-                              if config["e2"]["control"]["mode"] == "neural" else {})},
+                              if neural_mode or bridge_mode else {})},
             "networks": {"public_net": {}},
             "volumes": [f"{directory / 'flexric.conf'}:/usr/local/etc/flexric/flexric.conf:ro",
                         *([f"{directory / 'e2-actions.csv'}:/etc/ranlab/actions.csv:ro"]
@@ -238,7 +251,7 @@ def render(config, directory):
                             "start_period": "10s"},
             "logging": {"driver": "json-file", "options": {"max-size": "50m", "max-file": "3"}},
         }
-        if config["e2"]["control"]["mode"] == "neural":
+        if neural_mode:
             model_path = Path(config["e2"]["control"]["neural"]["model_path"]).expanduser().resolve()
             if not model_path.is_file():
                 raise ValueError(f"Neural controller checkpoint does not exist: {model_path}")
@@ -255,6 +268,24 @@ def render(config, directory):
                     str(config["e2"]["control"]["neural"]["port"]) + "), 2); s.close()"],
                     "interval": "5s", "timeout": "3s", "retries": 20,
                     "start_period": "20s"},
+                "restart": "no",
+                "logging": {"driver": "json-file", "options": {"max-size": "50m", "max-file": "3"}},
+            }
+        elif bridge_mode:
+            bridge = config["e2"]["control"]["bridge"]
+            port = bridge["port"]
+            compose["services"]["neural-sidecar"] = {
+                "image": NEURAL_IMAGE, "platform": "linux/amd64",
+                "command": ["python", "/app/sidecar.py", "--bridge", "--trial-id", directory.name,
+                            "--expected-ues", str(ue_count), "--port", str(port)],
+                "ports": [f"127.0.0.1:{port}:{port}"],
+                "networks": {"public_net": {}},
+                "volumes": [f"{ROOT / 'neural' / 'sidecar.py'}:/app/sidecar.py:ro",
+                            f"{ROOT / 'neural' / 'online_bridge.py'}:/app/online_bridge.py:ro"],
+                "healthcheck": {"test": ["CMD", "python", "-c",
+                    "import socket; s=socket.create_connection(('127.0.0.1', " + str(port) + "), 2); s.close()"],
+                    "interval": "5s", "timeout": "3s", "retries": 20,
+                    "start_period": "10s"},
                 "restart": "no",
                 "logging": {"driver": "json-file", "options": {"max-size": "50m", "max-file": "3"}},
             }

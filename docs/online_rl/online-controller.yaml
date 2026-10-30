@@ -1,5 +1,5 @@
-# Client settings for a compatible long-running xApp bridge. The current
-# schedule-driven xApp image does not yet expose this listener.
+# Client settings for the live FlexRIC bridge trial. Start the trial with
+# `python3 -m ranlab run --config examples/e2-bridge-6ue.yaml` first.
 ranlab:
   bridge:
     host: 127.0.0.1

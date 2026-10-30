@@ -187,6 +187,27 @@ class ConfigTests(unittest.TestCase):
             self.assertIn("neural-sidecar", xapp["depends_on"])
             self.assertIn(f"{model}:/models/controller.pt:ro", sidecar["volumes"])
 
+    def test_online_bridge_mode_renders_exposed_sidecar_and_xapp_connection(self):
+        config = load_config({"e2": {"enabled": True,
+                                     "control": {"mode": "bridge"}},
+                              "scenario": {"ue_count": 6}})
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "ranlab-test-trial"
+            render(config, directory)
+            compose = yaml.safe_load((directory / "compose.yaml").read_text())
+        xapp = compose["services"]["kpm-xapp"]
+        bridge = compose["services"]["neural-sidecar"]
+        self.assertEqual(xapp["environment"]["RANLAB_BRIDGE_MODE"], "1")
+        self.assertEqual(xapp["environment"]["RANLAB_NEURAL_HOST"], "neural-sidecar")
+        self.assertIn("127.0.0.1:8787:8787", bridge["ports"])
+        self.assertIn("--bridge", bridge["command"])
+        self.assertIn("--trial-id", bridge["command"])
+
+    def test_online_bridge_report_period_matches_one_second_kpm_subscription(self):
+        with self.assertRaisesRegex(ConfigError, "report_period_ms must be an integer in \\[1000, 1000\\]"):
+            load_config({"e2": {"enabled": True, "control": {
+                "mode": "bridge", "bridge": {"report_period_ms": 500}}}})
+
     def test_channel_profile_is_normalized_and_rendered_as_controller_contract(self):
         config = load_config({"channel": {"model": "awgn", "snr_db": 64, "controller": "rfsim_telnet",
                                            "profile": [

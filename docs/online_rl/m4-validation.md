@@ -37,5 +37,8 @@ logging, and config-verified replay paths are live-validated.** The channel
 profile replay and heterogeneous offered-rate replay are separate profiles;
 this record does not claim they were combined in one run. Configured RFsim
 channel values are settings, not measured SINR. These are finite trial
-episodes, not persistent `RanEnvironment` episodes. The live Python-to-xApp
-bridge, Python-driven actions, and reset/observe/step timing remain M3 gaps.
+episodes. A separate M3 trial has now validated the live Python-to-xApp bridge,
+five Python-driven E2 actions, and post-action observation timing; see
+`m3-validation.md`. Runner-managed restart/reset, private M1 telemetry in
+bridge observations, and selected-MCS reporting through the bridge remain M3
+gaps.

@@ -393,6 +393,7 @@ def collect(rt, trial_id, windows, services=None, config_events=None):
         rc_events, rc_windows = parse_rc_control_log(xapp_log, trial_id)
         control = rt.config["e2"]["control"]
         neural_mode = control["mode"] == "neural"
+        bridge_mode = control["mode"] == "bridge"
         neural_events = parse_neural_control_log(xapp_log) if neural_mode else []
         if neural_mode:
             if len(neural_events) != len(rc_events):
@@ -411,10 +412,10 @@ def collect(rt, trial_id, windows, services=None, config_events=None):
                 raise TrialError("E2 RC action acknowledgements are missing, reordered, or do not match the requested schedule")
             if any(event["status"] != 0 or event["requested"] != event["effective"] for event in rc_events):
                 raise TrialError("E2 RC action status/readback differed from the requested snapshot")
-        if control["schedule"] or neural_mode:
-            if neural_mode:
+        if control["schedule"] or neural_mode or bridge_mode:
+            if neural_mode or bridge_mode:
                 if not rc_events:
-                    raise TrialError("Neural xApp produced no acknowledged E2SM-RC action")
+                    raise TrialError("Online xApp produced no acknowledged E2SM-RC action")
                 if any(event["status"] != 0 or event["requested"] != event["effective"] for event in rc_events):
                     raise TrialError("Neural RC action status/readback differed from the model recommendation")
             if config_events is not None:
@@ -578,7 +579,7 @@ def _run(config, directory, project, manifest):
             ric_labels = inspected["flexric"].get("Config", {}).get("Labels") or {}
             patch_digests = e2_patch_fingerprints()
             validate_e2_image_labels(gnb_labels, ric_labels, patch_digests)
-            if config["e2"]["control"]["mode"] == "neural":
+            if config["e2"]["control"]["mode"] in ("neural", "bridge"):
                 inspected["neural_sidecar"] = json.loads(
                     rt.call(["docker", "image", "inspect", "ranlab-neural-sidecar:torch-cpu-v1"]).stdout)[0]
                 sidecar_labels = inspected["neural_sidecar"].get("Config", {}).get("Labels") or {}
@@ -659,7 +660,7 @@ def _run(config, directory, project, manifest):
                                           progress=lambda name=ue_name: attachment_progress(name))
         result["ue_ips"] = ue_ips
         if (config["e2"]["enabled"] and not config["e2"]["control"]["schedule"]
-                and config["e2"]["control"]["mode"] != "neural"):
+                and config["e2"]["control"]["mode"] not in ("neural", "bridge")):
             rt.up("kpm-xapp")
         if len(ue_names) == 1:
             result["ue_ip"] = next(iter(ue_ips.values()))
@@ -744,10 +745,13 @@ def _run(config, directory, project, manifest):
         if has_traffic:
             e2_schedule = config["e2"]["control"]["schedule"]
             e2_neural = config["e2"]["control"]["mode"] == "neural"
+            e2_bridge = config["e2"]["control"]["mode"] == "bridge"
             schedule = config["online_controller"]["schedule"]
-            if e2_schedule or e2_neural:
+            if e2_schedule or e2_neural or e2_bridge:
                 if e2_neural:
                     total_seconds = config["e2"]["control"]["neural"]["duration_seconds"] + 10
+                elif e2_bridge:
+                    total_seconds = config["e2"]["control"]["bridge"]["duration_seconds"] + 10
                 else:
                     total_seconds = sum(config["e2"]["control"]["settle_seconds"] +
                                         config["e2"]["control"]["measurement_seconds"]
@@ -795,7 +799,7 @@ def _run(config, directory, project, manifest):
                                                    total_seconds, config["traffic"]["ul"]))
                     # Start inference and the KPM/RC xApp after continuous
                     # bidirectional traffic clients have launched.
-                    if e2_neural:
+                    if e2_neural or e2_bridge:
                         rt.up("neural-sidecar")
                     rt.up("kpm-xapp")
                     def watch_e2_runtime():
@@ -923,7 +927,7 @@ def _run(config, directory, project, manifest):
             # E2 action schedules already own one continuous, bidirectional
             # traffic phase; do not append the legacy warmup/measurement runs.
             for direction in (() if (schedule or config["e2"]["control"]["schedule"]
-                                    or config["e2"]["control"]["mode"] == "neural")
+                                    or config["e2"]["control"]["mode"] in ("neural", "bridge"))
                               else ("dl", "ul")):
                 control = config["traffic"][direction]
                 if not control.get("enabled", True):
@@ -1001,10 +1005,10 @@ def _run(config, directory, project, manifest):
         # runner exports logs and KPI records. End its control loop at the
         # continuous traffic boundary; Compose retains logs from stopped
         # containers, so collection remains complete.
-        if config["e2"]["control"]["mode"] == "neural":
+        if config["e2"]["control"]["mode"] in ("neural", "bridge"):
             rt.compose("stop", "--timeout", "2", "kpm-xapp")
         e2_services = (("near-rt-ric", "kpm-xapp") +
-                       (("neural-sidecar",) if config["e2"]["control"]["mode"] == "neural" else ())
+                       (("neural-sidecar",) if config["e2"]["control"]["mode"] in ("neural", "bridge") else ())
                        if config["e2"]["enabled"] else ())
         records = collect(rt, project, windows, (*SERVICES, *ue_names, *traffic_names, *e2_services), config_events)
         ue_path, cell_path = directory / "ue-kpis.jsonl", directory / "cell-kpis.jsonl"
@@ -1013,7 +1017,7 @@ def _run(config, directory, project, manifest):
         if config["e2"]["enabled"]:
             xapp_log = (directory / "kpm-xapp.log").read_text()
             neural_events = (parse_neural_control_log(xapp_log)
-                             if config["e2"]["control"]["mode"] == "neural" else [])
+                             if config["e2"]["control"]["mode"] in ("neural", "bridge") else [])
             indication_path = directory / "e2-indications.jsonl"
             e2_count = sum(1 for line in indication_path.read_text().splitlines() if line) if indication_path.exists() else 0
             if "Connected E2 nodes" not in xapp_log or e2_count == 0:
@@ -1025,13 +1029,16 @@ def _run(config, directory, project, manifest):
                 "e2ap_version": "E2AP_V3", "kpm_version": "KPM_V3_00",
                 "oai_revision": E2_REVISION, "flexric_revision": FLEXRIC_REVISION,
                 "control_extension_revision": E2_CONTROL_REVISION}
-            if config["e2"]["control"]["schedule"] or config["e2"]["control"]["mode"] == "neural":
+            if (config["e2"]["control"]["schedule"] or
+                    config["e2"]["control"]["mode"] in ("neural", "bridge")):
                 control_events = [json.loads(line) for line in (directory / "e2-control-events.jsonl").read_text().splitlines() if line]
                 result["e2_control"] = {"status": "applied", "action": "Ranlab Style 2 Action 65000",
                     "epochs": control_events, "axes": ["dl_max_mcs", "ul_max_mcs",
                     "dl_harq_round_max", "ul_harq_round_max", "min_grant_prb"],
                     **({"controller": "neural-sidecar", "model_version": "ranlab-kpi-control-mlp-v1"}
-                       if config["e2"]["control"]["mode"] == "neural" else {})}
+                       if config["e2"]["control"]["mode"] == "neural" else
+                       ({"controller": "external-python-bridge"}
+                        if config["e2"]["control"]["mode"] == "bridge" else {}))}
                 if config["e2"]["control"]["mode"] == "neural":
                     result["e2_control"]["model_recommendations_consumed"] = neural_events
         derived_ue, derived_cell = ue_kpis, cell_kpis

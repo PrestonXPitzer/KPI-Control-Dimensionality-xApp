@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -37,14 +38,24 @@ def main() -> int:
                         help="YAML containing ranlab.bridge host/port settings")
     parser.add_argument("--steps", type=int, default=5)
     parser.add_argument("--duration-ms", type=int, default=500)
+    parser.add_argument("--connect-timeout-s", type=float, default=300.0,
+                        help="maximum time to wait for the trial runner to start the bridge")
     parser.add_argument("--output", type=Path, default=Path("artifacts/online-dummy-controller"))
     args = parser.parse_args()
-    if args.steps < 1 or args.duration_ms < 1:
-        parser.error("--steps and --duration-ms must be positive")
+    if args.steps < 1 or args.duration_ms < 1 or args.connect_timeout_s <= 0:
+        parser.error("--steps, --duration-ms, and --connect-timeout-s must be positive")
 
     args.output.mkdir(parents=True, exist_ok=True)
     with RanEnvironment.from_config(args.config) as env, OnlineLog(args.output) as log:
-        capabilities = env.capabilities()
+        deadline = time.monotonic() + args.connect_timeout_s
+        while True:
+            try:
+                capabilities = env.capabilities()
+                break
+            except EnvironmentError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(min(2.0, max(0, deadline - time.monotonic())))
         observation, reset_info = env.reset()
         log.record_observation(observation)
         print(json.dumps({"event": "reset", "observation": observation,

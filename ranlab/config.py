@@ -45,7 +45,8 @@ DEFAULTS = {
           "measurement_seconds": 10, "action_chunk_size": 0,
           "separate_action_client": False, "schedule": [],
           "neural": {"model_path": None, "duration_seconds": 42,
-                     "inference_interval_seconds": 14, "port": 8765}}},
+                     "inference_interval_seconds": 14, "port": 8765},
+          "bridge": {"duration_seconds": 84, "report_period_ms": 1000, "port": 8787}}},
 }
 
 
@@ -111,8 +112,8 @@ def load_config(source):
         if type(e2["control"][key]) is not int or e2["control"][key] < 1:
             raise ConfigError(f"e2.control.{key} must be a positive integer")
     control = e2["control"]
-    if control["mode"] not in ("schedule", "neural"):
-        raise ConfigError("e2.control.mode must be schedule or neural")
+    if control["mode"] not in ("schedule", "neural", "bridge"):
+        raise ConfigError("e2.control.mode must be schedule, neural, or bridge")
     if type(control["separate_action_client"]) is not bool:
         raise ConfigError("e2.control.separate_action_client must be boolean")
     if (type(control["action_chunk_size"]) is not int or control["action_chunk_size"] < 0 or
@@ -202,6 +203,17 @@ def load_config(source):
         if (control["settle_seconds"] != 2 or control["measurement_seconds"] != 12
                 or neural["inference_interval_seconds"] != 14):
             raise ConfigError("neural control uses the fixed 2s settle / 12s measurement / 14s apply interval")
+    bridge = control["bridge"]
+    for key, low, high in (("duration_seconds", 14, 3600),
+                           ("report_period_ms", 1000, 1000), ("port", 1, 65535)):
+        _integer(bridge[key], f"e2.control.bridge.{key}", low, high)
+    if control["mode"] == "bridge":
+        if not e2["enabled"]:
+            raise ConfigError("online bridge mode requires e2.enabled")
+        if e2_schedule:
+            raise ConfigError("online bridge mode cannot be combined with a preloaded action schedule")
+        if control["action_chunk_size"] or control["separate_action_client"]:
+            raise ConfigError("online bridge mode manages its own E2 action requests")
     # Normalize the public taxonomy while retaining the legacy interface.
     if "link_adaptation" in source:
         la = config["link_adaptation"]
@@ -217,7 +229,7 @@ def load_config(source):
             config["traffic"].setdefault(d, {"enabled": True, "offered_rate_mbps": config["traffic"]["rate_mbps"]})
             config["traffic"][d].setdefault("enabled", True)
             config["traffic"][d].setdefault("offered_rate_mbps", config["traffic"]["rate_mbps"])
-    if (e2_schedule or control["mode"] == "neural") and (not config["traffic"]["dl"].get("enabled", True) or
+    if (e2_schedule or control["mode"] in ("neural", "bridge")) and (not config["traffic"]["dl"].get("enabled", True) or
                         not config["traffic"]["ul"].get("enabled", True)):
         raise ConfigError("E2 control requires simultaneous DL and UL traffic")
     for name, value in config["mcs"].items():

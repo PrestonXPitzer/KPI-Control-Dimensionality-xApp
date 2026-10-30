@@ -8,7 +8,7 @@ flexric_revision="18c3325091ad6890a706ebb2bba38d3c0fb741e5"
 control_revision="ranlab-rc-mac-neural-v1"
 flexric_image_revision="ranlab-rc-mac-dual-client-v1"
 oai_control_patch_digest="$(cat "$repo_root/vendor/e2/oai-rc-control.patch" "$repo_root/vendor/e2/oai-m1-telemetry.patch" "$repo_root/vendor/e2/oai-m1-rlc-timing.patch" "$repo_root/vendor/e2/oai-m1-rlc-lifecycle.patch" | sha256sum | cut -c1-12)"
-flexric_patch_digest="$(cat "$repo_root/vendor/e2/flexric-rc-control.patch" "$repo_root/vendor/e2/flexric-ack-outcome.patch" "$repo_root/vendor/e2/flexric-neural-control.patch" "$repo_root/vendor/e2/flexric-control-only.patch" "$repo_root/vendor/e2/flexric-m1-telemetry.patch" | sha256sum | cut -c1-12)"
+flexric_patch_digest="$(cat "$repo_root/vendor/e2/flexric-rc-control.patch" "$repo_root/vendor/e2/flexric-ack-outcome.patch" "$repo_root/vendor/e2/flexric-neural-control.patch" "$repo_root/vendor/e2/flexric-control-only.patch" "$repo_root/vendor/e2/flexric-m1-telemetry.patch" "$repo_root/vendor/e2/flexric-online-bridge.patch" | sha256sum | cut -c1-12)"
 e2ap_version="E2AP_V3"
 kpm_version="KPM_V3_00"
 source_dir="$(mktemp -d "${TMPDIR:-/tmp}/ranlab-e2-oai.XXXXXX")"
@@ -36,6 +36,8 @@ git -C "$source_dir/oai/openair2/E2AP/flexric" apply --recount \
   "$repo_root/vendor/e2/flexric-control-only.patch"
 git -C "$source_dir/oai/openair2/E2AP/flexric" apply --recount \
   "$repo_root/vendor/e2/flexric-m1-telemetry.patch"
+git -C "$source_dir/oai/openair2/E2AP/flexric" apply --recount \
+  "$repo_root/vendor/e2/flexric-online-bridge.patch"
 
 base_image="ranlab-oai-e2-base:${oai_revision}"
 build_image="ranlab-oai-e2-build:${oai_revision}-${control_revision}-${oai_control_patch_digest}"

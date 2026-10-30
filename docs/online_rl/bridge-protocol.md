@@ -16,16 +16,18 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
   scope, and application evidence level. Each action descriptor includes
   `supported`, `min`, `max`, `unit`, `scope`, `dynamic`, and
   `expected_latency_ms`.
-* `reset`: request explicit teardown and start of a new trial/episode. It must
-  not claim to reset OAI protocol or RF state unless the stack was actually
-  restarted. Response contains `observation` and optional `info`. Once an
+* `reset`: attach to a newly started trial and wait for a KPM report newer than
+  the reset request. It must not claim to reset OAI protocol or RF state unless
+  the stack was actually restarted. Response contains `observation` and optional `info`. Once an
   episode has been established, a reset response must change the episode or
   trial ID; the Python client rejects the same pair so a bridge cannot present
-  an in-place counter clear as a clean reset.
+  an in-place counter clear as a clean reset. Starting a replacement trial is
+  currently the caller's responsibility; another reset on the same listener is
+  rejected and requires trial teardown/restart.
 * `observe`: request `timeout_s`, `fresh`, and `after_sequence_id`; return one
   fresh aggregate report or an explicit timeout/error.
-* `step`: submit a complete action snapshot, requested `duration_ms`, and
-  `after_sequence_id`. Return an observation and lifecycle `info`.
+* `step`: submit a complete action snapshot, requested post-application
+  `duration_ms`, and `after_sequence_id`. Return an observation and lifecycle `info`.
 * `close`: release this controller session; it does not implicitly stop the
   shared simulation unless explicitly configured by the bridge.
 
@@ -35,10 +37,13 @@ unique `request_id`, and a `type`. Responses echo the request ID and include
 `timestamp_ns`, `interval_start_ns`, and `interval_end_ns`, a `cell` record,
 `ues` records, `channel_state`, `traffic_state`, and a `validity` mapping.
 KPI fields follow schema-v2 names where available. Missing values remain null;
-`validity` records availability/reasons. Each UE has a stable episode-local
-`ue.logical_id`, with current RNTI/E2 identity separately represented. Reports
-with duplicate sequence IDs, unknown UE identity, or stale intervals cannot
-be returned as fresh observations.
+`validity` records availability/reasons. The live xApp currently derives
+`ue.logical_id` from RAN UE ID where available, falling back to an indication
+slot; it does not yet forward current RNTI/E2 identity separately or publish
+join/departure events. Therefore, the schema's UE identity fields must not be
+read as a validated lifetime mapping. Reports with duplicate sequence IDs,
+missing logical IDs, or stale intervals cannot be returned as fresh
+observations.
 
 ## Action and timing contract
 
@@ -65,16 +70,27 @@ slot-level proof of scheduler use: current patch reports an applied timestamp
 but no frame/slot index. In that case `timing_confidence` must say `boundary`
 or `unknown`, never claim slot precision.
 
+The xApp stamps each bounded-queue snapshot with the Linux monotonic clock at
+KPM callback receipt. The bridge uses that source timestamp (rather than
+worker delivery time) to reject duplicate/out-of-order reports and derive
+interval boundaries. Action-effective time is recorded when the xApp's E2
+application receipt reaches the broker, so the post-action interval check is
+conservative by the receipt transit time.
+
 `step` returns an observation after the effective boundary and does not
-silently reuse an overlapping/stale report. The bridge must avoid blocking its
-KPM receive callback on Python; action requests and logging should use bounded
-queues and worker context. The M2 schedule-driven control path has been
-live-validated separately: the xApp submits a cell-wide snapshot over E2,
-receives scheduler readback, and the MCS cap is visible in later KPM
-selected-MCS fields. The present xApp patch still has neither this listener
-nor an on-demand action queue. Thus this M2 result and protocol/client unit
-tests do not imply live interoperability with `RanEnvironment`; that requires
-the C bridge to be implemented and rebuilt.
+silently reuse an overlapping/stale report. A live six-UE run completed five
+external actions with exact E2 readback and post-action observations; see
+`m3-validation.md`. The bridge must avoid blocking its KPM receive callback on
+Python; action requests and logging should use bounded queues and worker
+context. The xApp implementation uses a two-entry bounded queue of
+deep-copied Format-3 messages, dropping the newest report if full.
+
+The current bridge forwards per-UE DL/UL goodput and PRB percentage plus mean
+RLC SDU delay, and cell active-UE count and aggregate goodput. Channel settings
+come from configuration and measured SINR remains unavailable. It does not yet
+forward private `RANLAB.*` queue, HOL, BSR, HARQ, scheduler-decision, or
+resource counters, nor actual selected MCS. Ten-UE online operation and live
+UE join/departure/reattachment are not validated.
 
 The Python client also rejects duplicate logical UE IDs, out-of-order reports,
 step windows overlapping the preceding observation, and step timing metadata

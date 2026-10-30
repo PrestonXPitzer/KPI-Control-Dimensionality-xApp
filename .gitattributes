@@ -1,0 +1,2 @@
+# Unified diff context lines encode blank lines as a single trailing space.
+vendor/e2/flexric-online-bridge.patch whitespace=-blank-at-eol

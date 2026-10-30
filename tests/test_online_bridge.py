@@ -1,0 +1,139 @@
+import threading
+import time
+import unittest
+import subprocess
+import sys
+from ranlab.environment import BridgeConfig, RanEnvironment
+from neural.sidecar import ThreadingServer, _Handler
+
+from neural.online_bridge import OnlineBridge
+
+
+ACTION = {"dl_max_mcs": 12, "ul_max_mcs": 13, "dl_harq_round_max": 3,
+          "ul_harq_round_max": 2, "min_grant_prb": 5}
+
+
+def report(ue_count=2):
+    return {"cell": {"scheduler": {"active_ues": ue_count}},
+            "ues": [{"ue": {"logical_id": f"ran:{index}"}, "dl": {"goodput_mbps": 1.0}}
+                    for index in range(ue_count)],
+            "channel_state": {}, "traffic_state": {}, "validity": {}}
+
+
+class OnlineBridgeTests(unittest.TestCase):
+    def test_bridge_sidecar_import_does_not_load_neural_training_module(self):
+        subprocess.run([sys.executable, "-c",
+                        "import sys, neural.sidecar; assert 'neural.train_controller' not in sys.modules"],
+                       check=True)
+
+    def test_environment_client_round_trips_over_sidecar_tcp_server(self):
+        bridge = OnlineBridge("trial-1", 2)
+        server = ThreadingServer(("127.0.0.1", 0), _Handler)
+        server.bridge = bridge
+        server.runtime = None
+        serving = threading.Thread(target=server.serve_forever, daemon=True)
+        serving.start()
+        env = RanEnvironment(BridgeConfig(port=server.server_address[1], timeout_s=2))
+        try:
+            self.assertEqual(env.capabilities()["control_transport"], "e2")
+            first = {}
+            publisher = threading.Thread(target=lambda: (time.sleep(0.02), bridge.publish_report(report())))
+            publisher.start()
+            observation, _ = env.reset()
+            publisher.join(1)
+            first["sequence_id"] = observation["sequence_id"]
+
+            result = {}
+            def run_step():
+                result["observation"], result["info"] = env.step(ACTION, duration_ms=1)
+            stepper = threading.Thread(target=run_step)
+            stepper.start()
+            time.sleep(0.02)
+            delivered = bridge.publish_report(report())
+            bridge.complete_action({"request_id": delivered["action"]["request_id"],
+                                    "action_status": "applied", "applied_action": ACTION,
+                                    "e2_acknowledged": True,
+                                    "scheduler_application_confirmed": True})
+            time.sleep(0.003)
+            bridge.publish_report(report())
+            time.sleep(0.003)
+            bridge.publish_report(report())
+            stepper.join(2)
+            self.assertFalse(stepper.is_alive())
+            self.assertEqual(first["sequence_id"], 1)
+            self.assertEqual(result["observation"]["sequence_id"], 4)
+            self.assertEqual(result["info"]["action_status"], "applied")
+        finally:
+            env.close()
+            server.shutdown()
+            server.server_close()
+            serving.join(1)
+
+    def test_capabilities_and_initial_reset_wait_for_first_e2_report(self):
+        bridge = OnlineBridge("trial-1", 2)
+        result = {}
+        waiter = threading.Thread(target=lambda: result.update(bridge.dispatch({"type": "reset", "seed": 17})))
+        waiter.start()
+        time.sleep(0.02)
+        bridge.publish_report(report())
+        waiter.join(1)
+        self.assertFalse(waiter.is_alive())
+        self.assertEqual(result["observation"]["sequence_id"], 1)
+        self.assertFalse(result["info"]["seed_applied"])
+        self.assertEqual(bridge.dispatch({"type": "capabilities"})["capabilities"]["control_transport"], "e2")
+        with self.assertRaisesRegex(RuntimeError, "stop and restart"):
+            bridge.dispatch({"type": "reset", "seed": None})
+
+    def test_step_waits_for_e2_readback_and_nonoverlapping_fresh_report(self):
+        bridge = OnlineBridge("trial-1", 2)
+        bridge.publish_report(report())
+        result = {}
+        request = {"type": "step", "request_id": "controller-request-1", "action": ACTION,
+                   "duration_ms": 1, "after_sequence_id": 1}
+        waiter = threading.Thread(target=lambda: result.update(bridge.dispatch(request)))
+        waiter.start()
+        time.sleep(0.02)
+        delivered = bridge.publish_report(report())
+        self.assertEqual(delivered["action"]["request_id"], request["request_id"])
+        bridge.complete_action({"request_id": request["request_id"], "action_status": "applied",
+                                "applied_action": ACTION, "e2_acknowledged": True,
+                                "scheduler_application_confirmed": True})
+        time.sleep(0.002)
+        bridge.publish_report(report())
+        time.sleep(0.002)
+        bridge.publish_report(report())
+        waiter.join(1)
+        self.assertFalse(waiter.is_alive())
+        self.assertEqual(result["observation"]["sequence_id"], 4)
+        self.assertEqual(result["info"]["request_id"], request["request_id"])
+        self.assertTrue(result["info"]["scheduler_application_confirmed"])
+        self.assertGreaterEqual(result["info"]["observation_start_ns"],
+                                result["info"]["effective_timestamp_ns"])
+        self.assertGreaterEqual(result["info"]["observation_start_ns"] -
+                                result["info"]["effective_timestamp_ns"], 1_000_000)
+
+    def test_bridge_rejects_unsupported_or_unacknowledged_actions(self):
+        bridge = OnlineBridge("trial-1", 2)
+        with self.assertRaises(ValueError):
+            bridge.dispatch({"type": "step", "request_id": "x", "action": {"dl_max_mcs": 1},
+                             "duration_ms": 1, "after_sequence_id": -1})
+        with self.assertRaises(ValueError):
+            bridge.publish_report(report(1))
+
+    def test_bridge_rejects_duplicate_or_out_of_order_source_timestamps(self):
+        bridge = OnlineBridge("trial-1", 2)
+        first = report()
+        first["source_monotonic_ns"] = 100
+        bridge.publish_report(first)
+        duplicate = report()
+        duplicate["source_monotonic_ns"] = 100
+        with self.assertRaisesRegex(ValueError, "duplicate or out of order"):
+            bridge.publish_report(duplicate)
+        stale = report()
+        stale["source_monotonic_ns"] = 99
+        with self.assertRaisesRegex(ValueError, "duplicate or out of order"):
+            bridge.publish_report(stale)
+
+
+if __name__ == "__main__":
+    unittest.main()

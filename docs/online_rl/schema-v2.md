@@ -17,11 +17,14 @@ episode envelope. This envelope is distinct from persisted KPI schema v2:
 | `validity` | Per-field/group presence and quality; null values are not filled with zero. |
 
 The client rejects missing required envelope fields and UE records without a
-stable episode-local logical ID. The wire format and lifecycle fields are in
-[`bridge-protocol.md`](bridge-protocol.md). As of this inventory, the Python
-client exists but the live xApp producer is not implemented, so this envelope
-is a contract, not a claim that E2 indications already contain monotonic
-nanosecond timestamps.
+logical ID, but it cannot prove that an xApp identity remains stable across
+reattachment. In the current live bridge, IDs are based on RAN UE IDs (or
+indication order when absent); join/departure events and an RNTI mapping are
+not forwarded. The wire format and lifecycle fields are in
+[`bridge-protocol.md`](bridge-protocol.md). The bridge assigns monotonic
+nanosecond timestamps at the xApp KPM callback and preserves them through the
+bounded worker queue; these are indication callback/window boundaries, not
+OAI scheduler slot timestamps.
 
 Schema-v2 records are JSON objects written as newline-delimited JSON. Each line is either a `ue` or `cell` record. A missing or unmeasured value is JSON `null`; it is not zero. Timestamps in current captures come from wall-clock log/indication timestamps, not monotonic scheduler clocks. Trial IDs scope records to a restarted Compose trial.
 
@@ -31,7 +34,7 @@ Schema-v2 records are JSON objects written as newline-delimited JSON. Each line 
 |---|---|
 | `schema_version` | Integer schema version, currently `2`. |
 | `record_type` | `ue` or `cell`. |
-| `trial_id` | Ranlab trial identifier. There is no live episode ID in the current API. |
+| `trial_id` | Ranlab trial identifier. Online envelope records also carry a bridge-assigned `episode_id`; persisted offline schema-v2 exports remain trial-scoped. |
 | `timestamp` | Source log or E2 indication timestamp, ISO-8601. Wall-clock time. |
 | `trial_time_s` | Seconds from the first timestamped record in the parsed capture. |
 | `phase`, `phase_time_s` | Experiment phase and seconds into the phase when an acknowledged control window is available. |

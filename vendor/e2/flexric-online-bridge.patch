@@ -1,0 +1,334 @@
+--- a/examples/xApp/c/monitor/xapp_kpm_moni.c
++++ b/examples/xApp/c/monitor/xapp_kpm_moni.c
+@@ -25,6 +25,8 @@
+ #include <netdb.h>
+ #include <errno.h>
+ #include <math.h>
+-static void ranlab_neural_control(kpm_ind_msg_format_3_t const *, uint64_t);
++static void ranlab_neural_control(kpm_ind_msg_format_3_t const *, uint64_t, uint64_t);
++static bool ranlab_bridge_mode(void);
++static bool ranlab_enqueue_neural(const kpm_ind_msg_format_3_t *, uint64_t);
+ static
+ uint64_t const period_ms = 1000;
+@@ -272,7 +274,8 @@
+     }
+     counter++;
+   }
+-  if (getenv("RANLAB_NEURAL_HOST") != NULL && ind->msg.type == FORMAT_3_INDICATION_MESSAGE)
+-    ranlab_neural_control(&ind->msg.frm_3, hdr_frm_1->collectStartTime);
++  if (getenv("RANLAB_NEURAL_HOST") != NULL && ind->msg.type == FORMAT_3_INDICATION_MESSAGE) {
++    ranlab_enqueue_neural(&ind->msg.frm_3, hdr_frm_1->collectStartTime);
++  }
+ }
+ static
+@@ -762,8 +765,59 @@
+  * only sends complete per-UE Format-3 indications to the sidecar. */
+ static e2_node_connected_xapp_t *ranlab_neural_node;
+ static pthread_mutex_t ranlab_neural_mutex = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t ranlab_neural_ready = PTHREAD_COND_INITIALIZER;
+ static uint64_t ranlab_neural_last_eval_us;
+ static unsigned ranlab_neural_epoch;
++/* Bounded queue of deep-copied KPM snapshots. Network I/O and RC controls run
++ * on this worker, never on the E2 indication callback. A full queue drops the
++ * newest report rather than allowing unbounded telemetry backlog. */
++#define RANLAB_NEURAL_QUEUE_CAPACITY 2
++typedef struct {
++  kpm_ind_msg_format_3_t report;
++  uint64_t collected_us;
++  uint64_t source_monotonic_ns;
++} ranlab_neural_job_t;
++static ranlab_neural_job_t ranlab_neural_queue[RANLAB_NEURAL_QUEUE_CAPACITY];
++static size_t ranlab_neural_head, ranlab_neural_count;
++
++static void *ranlab_neural_worker(void *unused)
++{
++  (void)unused;
++  for (;;) {
++    pthread_mutex_lock(&ranlab_neural_mutex);
++    while (ranlab_neural_count == 0)
++      pthread_cond_wait(&ranlab_neural_ready, &ranlab_neural_mutex);
++    ranlab_neural_job_t job = ranlab_neural_queue[ranlab_neural_head];
++    ranlab_neural_head = (ranlab_neural_head + 1) % RANLAB_NEURAL_QUEUE_CAPACITY;
++    ranlab_neural_count--;
++    pthread_mutex_unlock(&ranlab_neural_mutex);
++    ranlab_neural_control(&job.report, job.collected_us, job.source_monotonic_ns);
++    free_kpm_ind_msg_frm_3(&job.report);
++  }
++  return NULL;
++}
++
++static bool ranlab_enqueue_neural(const kpm_ind_msg_format_3_t *report, uint64_t collected_us)
++{
++  pthread_mutex_lock(&ranlab_neural_mutex);
++  if (ranlab_neural_count == RANLAB_NEURAL_QUEUE_CAPACITY) {
++    pthread_mutex_unlock(&ranlab_neural_mutex);
++    printf("RANLAB_NEURAL_SKIP reason=worker_queue_full\n");
++    return false;
++  }
++  size_t tail = (ranlab_neural_head + ranlab_neural_count) % RANLAB_NEURAL_QUEUE_CAPACITY;
++  ranlab_neural_queue[tail].report = cp_kpm_ind_msg_frm_3(report);
++  ranlab_neural_queue[tail].collected_us = collected_us;
++  struct timespec source_time;
++  clock_gettime(CLOCK_MONOTONIC, &source_time);
++  ranlab_neural_queue[tail].source_monotonic_ns =
++    (uint64_t)source_time.tv_sec * 1000000000ULL + (uint64_t)source_time.tv_nsec;
++  ranlab_neural_count++;
++  pthread_cond_signal(&ranlab_neural_ready);
++  pthread_mutex_unlock(&ranlab_neural_mutex);
++  return true;
++}
++
+ typedef struct {
+   double dl, ul, delay, dl_prb, ul_prb;
+   bool has_dl, has_ul, has_delay, has_dl_prb, has_ul_prb;
+@@ -806,7 +860,13 @@
+         size_t index = i + z;
+         if (index >= data->meas_record_len || info->label_info_lst[z].noLabel == NULL) continue;
+         const meas_record_lst_t *r = &data->meas_record_lst[index];
+-        if (r->value == NO_VALUE_MEAS_VALUE) { reliable = false; continue; }
++        bool required_metric = !strcmp(name, "DRB.UEThpDl") || !strcmp(name, "DRB.UEThpUl") ||
++                               !strcmp(name, "DRB.RlcSduDelayDl") || !strcmp(name, "RRU.PrbTotDl") ||
++                               !strcmp(name, "RRU.PrbTotUl");
++        if (r->value == NO_VALUE_MEAS_VALUE) {
++          if (required_metric) reliable = false;
++          continue;
++        }
+         double value = r->value == INTEGER_MEAS_VALUE ? (double)r->int_val : r->real_val;
+         if (!strcmp(name, "DRB.UEThpDl")) { out->dl = value / 1000.0; out->has_dl = true; }
+         else if (!strcmp(name, "DRB.UEThpUl")) { out->ul = value / 1000.0; out->has_ul = true; }
+@@ -862,6 +922,108 @@
+   return ok;
+ }
+-static void ranlab_neural_control(kpm_ind_msg_format_3_t const *msg, uint64_t collected_us)
++static bool ranlab_bridge_mode(void)
++{
++  return getenv("RANLAB_BRIDGE_MODE") != NULL;
++}
++
++static bool ranlab_response_string(const char *json, const char *key, char *out, size_t capacity)
++{
++  char needle[64];
++  snprintf(needle, sizeof(needle), "\"%s\":\"", key);
++  const char *action = strstr(json, "\"action\":{");
++  const char *at = action ? strstr(action, needle) : NULL;
++  if (!at) return false;
++  at += strlen(needle);
++  const char *end = strchr(at, '"');
++  if (!end || (size_t)(end - at) >= capacity) return false;
++  memcpy(out, at, (size_t)(end - at));
++  out[end - at] = '\0';
++  return true;
++}
++
++static void ranlab_ue_logical_id(ue_id_e2sm_t id, size_t slot, char out[64])
++{
++  uint64_t *ran_id = NULL;
++  if (id.type == GNB_UE_ID_E2SM) ran_id = id.gnb.ran_ue_id;
++  else if (id.type == GNB_DU_UE_ID_E2SM) ran_id = id.gnb_du.ran_ue_id;
++  else if (id.type == GNB_CU_UP_UE_ID_E2SM) ran_id = id.gnb_cu_up.ran_ue_id;
++  if (ran_id != NULL)
++    snprintf(out, 64, "ran:%lx", (unsigned long)*ran_id);
++  else
++    snprintf(out, 64, "ue_slot_%zu", slot);
++}
++
++static void ranlab_json_number(char out[64], bool available, double value)
++{
++  if (available && isfinite(value)) snprintf(out, 64, "%.9f", value);
++  else snprintf(out, 64, "null");
++}
++
++static bool ranlab_bridge_report(const kpm_ind_msg_format_3_t *msg,
++                                 const ranlab_ue_kpm_t *ue, size_t count,
++                                 uint64_t source_monotonic_ns,
++                                 char *request, size_t capacity)
++{
++  if (!ranlab_bridge_mode()) return false;
++  double dl_sum = 0, ul_sum = 0;
++  for (size_t i = 0; i < count; i++) { dl_sum += ue[i].dl; ul_sum += ue[i].ul; }
++  size_t used = (size_t)snprintf(request, capacity,
++    "{\"type\":\"ran_report\",\"cell\":{\"scheduler\":{\"active_ues\":%zu},"
++    "\"goodput_mbps\":{\"dl\":%.9f,\"ul\":%.9f}},\"source_monotonic_ns\":%llu,\"ues\":[",
++    count, count ? dl_sum / (double)count : 0, count ? ul_sum / (double)count : 0,
++    (unsigned long long)source_monotonic_ns);
++  if (used >= capacity) return false;
++  for (size_t i = 0; i < count; i++) {
++    char logical_id[64];
++    char dl[64], dl_prb[64], ul[64], ul_prb[64], delay[64];
++    ranlab_ue_logical_id(msg->meas_report_per_ue[i].ue_meas_report_lst, i, logical_id);
++    ranlab_json_number(dl, ue[i].has_dl, ue[i].dl);
++    ranlab_json_number(dl_prb, ue[i].has_dl_prb, ue[i].dl_prb);
++    ranlab_json_number(ul, ue[i].has_ul, ue[i].ul);
++    ranlab_json_number(ul_prb, ue[i].has_ul_prb, ue[i].ul_prb);
++    ranlab_json_number(delay, ue[i].has_delay, ue[i].delay);
++    int written = snprintf(request + used, capacity - used,
++      "%s{\"ue\":{\"logical_id\":\"%s\"},\"dl\":{\"goodput_mbps\":%s,\"prb_pct\":%s},"
++      "\"ul\":{\"goodput_mbps\":%s,\"prb_pct\":%s},\"delay\":{\"rlc_sdu_mean_us\":%s}}",
++      i ? "," : "", logical_id, dl, dl_prb, ul, ul_prb, delay);
++    if (written < 0 || (size_t)written >= capacity - used) return false;
++    used += (size_t)written;
++  }
++  int written = snprintf(request + used, capacity - used,
++    "],\"channel_state\":{\"configured_snr_db\":%s,\"configured_noise_power_db\":%s,"
++    "\"configured_path_loss_db\":%s,\"measured_sinr_db\":null},"
++    "\"traffic_state\":{\"source\":\"experiment_configuration\"},"
++    "\"validity\":{\"channel.measured_sinr_db\":{\"available\":false,\"reason\":\"not_in_kpm_report\"}}}",
++    getenv("RANLAB_CHANNEL_SNR_DB") ? getenv("RANLAB_CHANNEL_SNR_DB") : "null",
++    getenv("RANLAB_CHANNEL_NOISE_DB") ? getenv("RANLAB_CHANNEL_NOISE_DB") : "null",
++    getenv("RANLAB_CHANNEL_PATH_LOSS_DB") ? getenv("RANLAB_CHANNEL_PATH_LOSS_DB") : "null");
++  return written >= 0 && (size_t)written < capacity - used;
++}
++
++static void ranlab_bridge_action_result(const char *request_id, const char *status,
++                                        const unsigned *values, bool acknowledged,
++                                        bool confirmed)
++{
++  if (!ranlab_bridge_mode() || request_id == NULL || *request_id == '\0') return;
++  char request[1024], response[2048];
++  if (values != NULL)
++    snprintf(request, sizeof(request),
++      "{\"type\":\"ran_action_result\",\"request_id\":\"%s\",\"action_status\":\"%s\","
++      "\"applied_action\":{\"dl_max_mcs\":%u,\"ul_max_mcs\":%u,\"dl_harq_round_max\":%u,"
++      "\"ul_harq_round_max\":%u,\"min_grant_prb\":%u},\"e2_acknowledged\":%s,"
++      "\"scheduler_application_confirmed\":%s}", request_id, status, values[0], values[1],
++      values[2], values[3], values[4], acknowledged ? "true" : "false",
++      confirmed ? "true" : "false");
++  else
++    snprintf(request, sizeof(request),
++      "{\"type\":\"ran_action_result\",\"request_id\":\"%s\",\"action_status\":\"%s\","
++      "\"applied_action\":null,\"e2_acknowledged\":%s,\"scheduler_application_confirmed\":false}",
++      request_id, status, acknowledged ? "true" : "false");
++  ranlab_send_to_sidecar(request, response, sizeof(response));
++}
++
++static void ranlab_neural_control(kpm_ind_msg_format_3_t const *msg, uint64_t collected_us,
++                                  uint64_t source_monotonic_ns)
+ {
+   pthread_mutex_lock(&ranlab_neural_mutex);
+   uint64_t now = now_us();
+@@ -896,28 +1058,47 @@
+     return;
+   }
+   ranlab_neural_last_eval_us = now;
+-  char timestamp[40], request_id[64], request[2048], response[8192];
++  char timestamp[40], request_id[64], request[32768], response[8192];
+   iso_time_us(collected_us, timestamp);
+   snprintf(request_id, sizeof(request_id), "neural-%u", ranlab_neural_epoch + 1);
+   double snr = getenv("RANLAB_CHANNEL_SNR_DB") ? atof(getenv("RANLAB_CHANNEL_SNR_DB")) : 0;
+   double noise = getenv("RANLAB_CHANNEL_NOISE_DB") ? atof(getenv("RANLAB_CHANNEL_NOISE_DB")) : 0;
+   double path_loss = getenv("RANLAB_CHANNEL_PATH_LOSS_DB") ? atof(getenv("RANLAB_CHANNEL_PATH_LOSS_DB")) : 0;
+-  snprintf(request, sizeof(request),
+-    "{\"request_id\":\"%s\",\"timestamp\":\"%s\",\"features\":{"
+-    "\"active_ues\":%u,\"channel_snr_db\":%.6f,\"channel_noise_power_db\":%.6f,\"channel_path_loss_db\":%.6f,"
+-    "\"dl_throughput_mean_mbps\":%.9f,\"dl_throughput_std_mbps\":%.9f,"
+-    "\"ul_throughput_mean_mbps\":%.9f,\"ul_throughput_std_mbps\":%.9f,"
+-    "\"rlc_delay_mean_us\":%.9f,\"rlc_delay_p95_us\":%.9f,"
+-    "\"dl_prb_mean_pct\":%.9f,\"ul_prb_mean_pct\":%.9f}}",
+-    request_id, timestamp, expected, snr, noise, path_loss,
+-    ranlab_mean(dl, expected), ranlab_std(dl, expected), ranlab_mean(ul, expected), ranlab_std(ul, expected),
+-    ranlab_mean(delay, expected), ranlab_p95(delay, expected),
+-    ranlab_mean(dl_prb, expected), ranlab_mean(ul_prb, expected));
++  if (ranlab_bridge_mode()) {
++    if (!ranlab_bridge_report(msg, ue, expected, source_monotonic_ns, request, sizeof(request))) {
++      printf("RANLAB_BRIDGE_ERROR reason=observation_serialization_failed\n");
++      pthread_mutex_unlock(&ranlab_neural_mutex);
++      return;
++    }
++  } else {
++    snprintf(request, sizeof(request),
++      "{\"request_id\":\"%s\",\"timestamp\":\"%s\",\"features\":{"
++      "\"active_ues\":%u,\"channel_snr_db\":%.6f,\"channel_noise_power_db\":%.6f,\"channel_path_loss_db\":%.6f,"
++      "\"dl_throughput_mean_mbps\":%.9f,\"dl_throughput_std_mbps\":%.9f,"
++      "\"ul_throughput_mean_mbps\":%.9f,\"ul_throughput_std_mbps\":%.9f,"
++      "\"rlc_delay_mean_us\":%.9f,\"rlc_delay_p95_us\":%.9f,"
++      "\"dl_prb_mean_pct\":%.9f,\"ul_prb_mean_pct\":%.9f}}",
++      request_id, timestamp, expected, snr, noise, path_loss,
++      ranlab_mean(dl, expected), ranlab_std(dl, expected), ranlab_mean(ul, expected), ranlab_std(ul, expected),
++      ranlab_mean(delay, expected), ranlab_p95(delay, expected),
++      ranlab_mean(dl_prb, expected), ranlab_mean(ul_prb, expected));
++  }
+   if (!ranlab_send_to_sidecar(request, response, sizeof(response)) || strstr(response, "\"ok\":true") == NULL) {
+     printf("RANLAB_NEURAL_ERROR request_id=%s reason=sidecar_unavailable_or_invalid\n", request_id);
+     pthread_mutex_unlock(&ranlab_neural_mutex);
+     return;
+   }
++  if (ranlab_bridge_mode() && strstr(response, "\"action\":null") != NULL) {
++    printf("RANLAB_BRIDGE_REPORT sequence=%s\n", strstr(response, "\"observation_sequence_id\":") ?
++           strstr(response, "\"observation_sequence_id\":") + strlen("\"observation_sequence_id\":") : "unknown");
++    pthread_mutex_unlock(&ranlab_neural_mutex);
++    return;
++  }
++  if (ranlab_bridge_mode() && !ranlab_response_string(response, "request_id", request_id, sizeof(request_id))) {
++    printf("RANLAB_BRIDGE_ERROR reason=action_request_id_missing\n");
++    pthread_mutex_unlock(&ranlab_neural_mutex);
++    return;
++  }
+   unsigned values[5];
+   const char *keys[5] = {"dl_max_mcs", "ul_max_mcs", "dl_harq_round_max", "ul_harq_round_max", "min_grant_prb"};
+   bool valid = true;
+@@ -925,6 +1106,7 @@
+   if (!valid || values[0] > 28 || values[1] > 28 || values[2] < 1 || values[2] > 4 ||
+       values[3] < 1 || values[3] > 4 || values[4] < 1 || values[4] > 106) {
+     printf("RANLAB_NEURAL_ERROR request_id=%s reason=invalid_action_response\n", request_id);
++    ranlab_bridge_action_result(request_id, "rejected", NULL, false, false);
+     pthread_mutex_unlock(&ranlab_neural_mutex);
+     return;
+   }
+@@ -933,6 +1115,7 @@
+     if (factor != 4) while (remainder % factor == 0) remainder /= factor;
+   if (remainder != 1) {
+     printf("RANLAB_NEURAL_ERROR request_id=%s reason=invalid_prb_grant\n", request_id);
++    ranlab_bridge_action_result(request_id, "rejected", NULL, false, false);
+     pthread_mutex_unlock(&ranlab_neural_mutex);
+     return;
+   }
+@@ -962,6 +1145,7 @@
+   if (!ans.success || ans.control_outcome.len == 0) {
+     printf("RANLAB_NEURAL_ERROR request_id=%s reason=missing_rc_ack\n", request_id);
+     free_byte_array(ans.control_outcome);
++    ranlab_bridge_action_result(request_id, "failed", NULL, false, false);
+     pthread_mutex_unlock(&ranlab_neural_mutex);
+     return;
+   }
+@@ -974,17 +1158,24 @@
+   if (!readback || effective[5] != 0 || effective[0] != values[0] || effective[1] != values[1] ||
+       effective[2] != values[2] || effective[3] != values[3] || effective[4] != values[4]) {
+     printf("RANLAB_NEURAL_ERROR request_id=%s reason=rc_readback_mismatch\n", request_id);
++    ranlab_bridge_action_result(request_id, "failed", NULL, true, false);
+     pthread_mutex_unlock(&ranlab_neural_mutex);
+     return;
+   }
+   ranlab_neural_epoch++;
+   iso_time_us((uint64_t)effective[6], applied_at);
+-  iso_time_us(now_us() + 2000000, settle_end);
+-  iso_time_us(now_us() + 14000000, end_at);
++  if (ranlab_bridge_mode()) {
++    snprintf(settle_end, sizeof(settle_end), "%s", applied_at);
++    iso_time_us((uint64_t)effective[6] + 1000000, end_at);
++  } else {
++    iso_time_us(now_us() + 2000000, settle_end);
++    iso_time_us(now_us() + 14000000, end_at);
++  }
+   printf("RANLAB_RC_ACK epoch=%s acknowledged_at=%s applied_at=%s status=%ld effective_dl_mcs=%ld effective_ul_mcs=%ld effective_dl_harq=%ld effective_ul_harq=%ld effective_min_grant_prb=%ld\n",
+          epoch.id, acknowledged_at, applied_at, effective[5], effective[0], effective[1], effective[2], effective[3], effective[4]);
+   printf("RANLAB_RC_WINDOW epoch=%s settle_start=%s settle_end=%s measurement_start=%s end=%s\n",
+-         epoch.id, applied_at, settle_end, settle_end, end_at);
++         epoch.id, applied_at, settle_end, ranlab_bridge_mode() ? applied_at : settle_end, end_at);
+   fflush(stdout);
++  ranlab_bridge_action_result(request_id, "applied", values, true, true);
+   pthread_mutex_unlock(&ranlab_neural_mutex);
+ }
+@@ -1006,6 +1197,13 @@
+   if (getenv("RANLAB_NEURAL_HOST") != NULL) {
+     if (nodes.len != 1) { fprintf(stderr, "RANLAB_NEURAL_ERROR expected_one_e2_node\n"); exit(EXIT_FAILURE); }
+     ranlab_neural_node = &nodes.n[0];
++    pthread_t worker;
++    int worker_rc = pthread_create(&worker, NULL, ranlab_neural_worker, NULL);
++    if (worker_rc != 0) {
++      fprintf(stderr, "RANLAB_NEURAL_ERROR worker_start_failed code=%d\n", worker_rc);
++      exit(EXIT_FAILURE);
++    }
++    pthread_detach(worker);
+     printf("RANLAB_NEURAL_MODE enabled interval_seconds=%s\n",
+            getenv("RANLAB_NEURAL_INTERVAL") ? getenv("RANLAB_NEURAL_INTERVAL") : "14");
+   }
