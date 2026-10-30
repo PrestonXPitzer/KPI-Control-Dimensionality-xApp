@@ -26,6 +26,7 @@ class M1TelemetryCheckTests(unittest.TestCase):
                     counters.update({"dl_mcs_03": 1, "dl_round_0": 1,
                                      "ul_mcs_02": 1, "ul_round_0": 1,
                                      "dl_rlc_delay_bin_00": 1, "ul_crc_pass": 1,
+                                     "ul_crc_fail": 1 if (ue == 1 and sample == 2) else 0,
                                      "dl_final_failure": 1, "ul_final_failure": 0})
                     rows.append({
                         "phase": "dl_measurement", "timestamp": f"2026-10-30T00:00:0{sample}Z",
@@ -39,10 +40,20 @@ class M1TelemetryCheckTests(unittest.TestCase):
             (directory / "ue-kpis.jsonl").write_text(
                 "".join(json.dumps(row) + "\n" for row in rows))
             report = check(directory, expected_ues=2, require_ul=True,
-                           require_final_failure=True)
+                           require_final_failure=True, require_ul_crc_failure=True)
             self.assertEqual(report["status"], "passed")
             self.assertTrue(report["checks"]["ues_with_bsr_grants_crc_and_ul_traffic"])
             self.assertTrue(report["checks"]["terminal_harq_failure_observed"])
+            self.assertTrue(report["checks"]["ul_crc_failure_observed"])
+
+    def test_require_ul_crc_failure_fails_when_all_crc_events_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "result.json").write_text(json.dumps({"status": "passed"}))
+            (directory / "ue-kpis.jsonl").write_text("")
+            report = check(directory, expected_ues=1, require_ul_crc_failure=True)
+            self.assertEqual(report["status"], "failed")
+            self.assertFalse(report["checks"]["ul_crc_failure_observed"])
 
 
 if __name__ == "__main__":
