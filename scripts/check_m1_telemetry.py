@@ -19,6 +19,8 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
     by_identity = defaultdict(list)
     by_report = defaultdict(set)
     ul_crc_failures_by_identity = defaultdict(int)
+    final_failures_by_identity = defaultdict(lambda: {"dl_final_failure": 0,
+                                                      "ul_final_failure": 0})
     dl_feedback_counts_by_identity = defaultdict(lambda: {"dl_dtx": 0,
                                                            "dl_feedback_unreliable": 0})
     for row in records:
@@ -34,6 +36,9 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
         if (e2.get("timestamp_observed") is True
                 and all(type(value) is int for value in identity)
                 and interval.get("status") == "valid"):
+            for counter in final_failures_by_identity[identity]:
+                final_failures_by_identity[identity][counter] += (
+                    interval.get("counter_deltas", {}).get(counter) or 0)
             for counter in dl_feedback_counts_by_identity[identity]:
                 dl_feedback_counts_by_identity[identity][counter] += (
                     interval.get("counter_deltas", {}).get(counter) or 0)
@@ -87,10 +92,10 @@ def check(directory, expected_ues, require_ul=False, require_final_failure=False
                                   "dl_mcs_bins_match_grants": dl_mcs_match,
                                   "ul_mcs_bins_match_grants": ul_mcs_match,
                                   "dl_rlc_delay_histogram_count": delay_histogram_count}
-        details[str(identity)]["dl_final_failures"] = sum(
-            delta.get("dl_final_failure") or 0 for delta in valid_intervals)
-        details[str(identity)]["ul_final_failures"] = sum(
-            delta.get("ul_final_failure") or 0 for delta in valid_intervals)
+        details[str(identity)]["dl_final_failures"] = final_failures_by_identity.get(
+            identity, {}).get("dl_final_failure", 0)
+        details[str(identity)]["ul_final_failures"] = final_failures_by_identity.get(
+            identity, {}).get("ul_final_failure", 0)
         details[str(identity)]["ul_crc_failures"] = ul_crc_failures_by_identity.get(identity, 0)
         details[str(identity)].update(dl_feedback_counts_by_identity.get(
             identity, {"dl_dtx": 0, "dl_feedback_unreliable": 0}))
