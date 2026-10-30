@@ -3,7 +3,7 @@ import json
 import sys
 from .config import load_config
 from .doctor import doctor
-from .runner import TrialError, down, run_trial
+from .runner import TrialError, down, replay_trial, run_trial
 from .dataset import build_dataset_report
 
 
@@ -15,6 +15,8 @@ def main():
     dataset = commands.add_parser("dataset", help="Export temporal UE KPI observations from passed trials")
     dataset.add_argument("trials", nargs="+", help="Trial artifact directories")
     dataset.add_argument("--output", required=True)
+    replay = commands.add_parser("replay", help="Repeat a recorded trial from its verified config")
+    replay.add_argument("trial", help="Source trial artifact directory")
     for name in ("validate", "run"):
         command = commands.add_parser(name)
         command.add_argument("--config", required=True)
@@ -25,6 +27,9 @@ def main():
             result = {"status": "written", "output": args.output, "rows": len(report["rows"]),
                       "skipped": report["skipped"]}
             code = 0
+        elif args.command == "replay":
+            result = replay_trial(args.trial)
+            code = 0 if result["status"] == "passed" else 1
         elif args.command == "doctor":
             result = doctor()
             code = 0 if result["ok"] else 1

@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from copy import deepcopy
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import ipaddress
 import json
 from pathlib import Path
@@ -1148,6 +1149,55 @@ def run_trial(config):
                         channel=config["channel"])
         dump_json(directory / "manifest.json", manifest)
         return _run(config, directory, project, manifest)
+
+
+def replay_trial(source_directory):
+    """Repeat a trial from its recorded normalized config and link provenance.
+
+    This reproduces the declared experiment inputs, not the nondeterministic
+    RF, protocol, scheduling, or host timing state of the original execution.
+    """
+    source = Path(source_directory).expanduser().resolve()
+    artifact_root = (ROOT / "artifacts").resolve()
+    if source == artifact_root or artifact_root not in source.parents:
+        raise ValueError("replay source must be a trial directory under artifacts/")
+    try:
+        manifest = json.loads((source / "manifest.json").read_text())
+        requested_path = source / "requested.json"
+        requested_bytes = requested_path.read_bytes()
+        requested = json.loads(requested_bytes)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"replay source is missing valid manifest/config data: {exc}") from exc
+    recorded_hash = manifest.get("config_sha256")
+    actual_hash = hashlib.sha256(requested_bytes).hexdigest()
+    if not isinstance(recorded_hash, str) or recorded_hash != actual_hash:
+        raise ValueError("replay source requested.json does not match its manifest config_sha256")
+    if not isinstance(manifest.get("trial_id"), str) or not isinstance(manifest.get("config"), dict):
+        raise ValueError("replay source manifest lacks trial_id or normalized config")
+    if requested != manifest["config"]:
+        raise ValueError("replay source requested.json differs from the normalized manifest config")
+
+    result = run_trial(requested)
+    replay_directory = Path(result["artifacts"]).resolve()
+    replay_record = {
+        "schema_version": 1,
+        "source_trial_id": manifest["trial_id"],
+        "source_artifact": str(source),
+        "source_config_sha256": recorded_hash,
+        "replay_trial_id": result.get("trial_id"),
+        "replay_config_sha256": actual_hash,
+        "inputs_match": True,
+        "deterministic_radio_replay": False,
+        "nondeterministic_components": [
+            "RFsim and radio protocol state",
+            "UE attach scheduling and scheduler decisions",
+            "host and container timing",
+            "traffic-generator timing and packet outcomes",
+        ],
+    }
+    dump_json(replay_directory / "replay.json", replay_record)
+    result["replay"] = replay_record
+    return result
 
 
 def down():
